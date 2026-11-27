@@ -8,8 +8,31 @@ local minimapHelperFrameList = {} -- mouseover helpers for when minimap is hidde
 local addonLoadedStates = {}
 local FRAME_INFO_TEMPLATE = {frames = {}, args = {}, frameString = ""}
 local DYNAMIC_ADDON_FRAMES = {}
+local HOOKED_FRAMES = {}
 Frames.missingFramesTimer = nil
 Frames.missingFrames = {}
+
+local OrigSetAlpha = getmetatable(Main.frame).__index.SetAlpha
+local OrigSetAlphaFromBoolean  = getmetatable(Main.frame).__index.SetAlphaFromBoolean
+
+-- a copy of this is attached to each frame
+local FRAME_STATE_TABLE = {
+    fadeFactor = 1, -- the alpha value coming from AHUI. may be override or multiplier
+    alphaMode = "multiply", -- can be "override" or "multiply"
+    lastRequest = "scalar", -- either "boolean" or "scalar"
+    lastAlphaScalar = 1,
+    lastBooleanVal = true,
+    lastAlphaIfTrue = 1,
+    lastAlphaIfFalse = 0,
+    ApplyAlpha = nil, -- assign appropriate method during frame collection
+    ApplyAlphaFromBoolean = nil, -- assign appropriate method during frame collection
+    useSecretValueOverride = false, -- true until game assigns a non-secret alpha
+    SecretValueOverride = nil, -- running this function if a secret value prevented from doing our alpha math
+    -- the values above can't be used to accurately restore the frame
+    -- because secret values may have forced us to dismiss a call
+    restoreFunc = nil, -- actual name of method to call when restoring the frame
+    restoreVal = {}, -- the arguments to pass into the restore method. doesn't include the frame itself
+}
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Spell Flyout Frame
@@ -1196,12 +1219,187 @@ local function ReparentAllCustomFrames()
     end
 end
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Alpha Setup
+-- ─────────────────────────────────────────────────────────────────────────────
+
 local function ReplaceAllAlphaFunctions()
     local arg, val = "forceAlpha", true
     local frameList = GetFramesByArg(arg, val)
     for frame, frameInfo in pairs(frameList) do
         if frameInfo.args.isInUse then
             ReplaceAlphaFunctions(frame, frameInfo.group)
+        end
+    end
+end
+
+local function ApplyAlpha(frame, state, alpha)
+    state.fadeFactor = alpha or state.fadeFactor
+
+    if state.useSecretValueOverride then
+        state.SecretValueOverride(frame, state)
+    elseif state.lastRequest == "scalar" then
+        state.ApplyAlpha(frame, state)
+    else
+        state.ApplyAlphaFromBoolean(frame, state)
+    end
+end
+Frames.ApplyAlpha = ApplyAlpha
+
+local function ApplyOverrideAlpha(frame, state)
+    local alpha = state.fadeFactor
+    OrigSetAlpha(frame, alpha)
+end
+
+local function HandleSecretAlphaValue(frame, state)
+    -- fallback method if we were unable to run a hook because of secret values.
+    state.useSecretValueOverride = true
+    state.SecretValueOverride(frame, state)
+end
+
+local function ApplyMultipliedAlpha(frame, state)
+    if issecretvalue(state.lastAlphaScalar) then
+        HandleSecretAlphaValue(frame, state)
+        return
+    end
+
+    local alpha = state.lastAlphaScalar * state.fadeFactor
+    OrigSetAlpha(frame, alpha)
+end
+
+local function ApplyMultipliedAlphaFromBoolean(frame, state)
+    OrigSetAlphaFromBoolean(frame, state.lastBooleanVal, state.lastAlphaIfTrue * state.fadeFactor, state.lastAlphaIfFalse * state.fadeFactor)
+end
+
+local function SetAlphaHook(frame, alpha)
+    local state = frame._ahui
+
+    if not state then
+        return
+    end
+
+    state.restoreFunc = "SetAlpha"
+    state.restoreVal.arg1 = alpha
+    state.restoreVal.arg2 = nil
+    state.restoreVal.arg3 = nil
+
+    if state.alphaMode == "override" then
+        ApplyOverrideAlpha(frame, state)
+        return
+    end
+
+    if issecretvalue(alpha) then
+        state.useSecretValueOverride = true
+        ApplyAlpha(frame, state)
+        return
+    else
+        state.useSecretValueOverride = false
+    end
+
+    state.lastRequest = "scalar"
+    state.lastAlphaScalar = alpha
+
+    ApplyAlpha(frame, state)
+end
+
+local function SetAlphaFromBooleanHook(frame, val, alphaIfTrue, alphaIfFalse)
+    local state = frame._ahui
+
+    if not state then
+        return
+    end
+
+    state.restoreFunc = "SetAlphaFromBoolean"
+    state.restoreVal.arg1 = val
+    state.restoreVal.arg2 = alphaIfTrue
+    state.restoreVal.arg3 = alphaIfFalse
+
+    if state.alphaMode == "override" then
+        ApplyOverrideAlpha(frame, state)
+        return
+    end
+
+    if issecretvalue(alphaIfTrue) or issecretvalue(alphaIfFalse) then
+        state.useSecretValueOverride = true
+        ApplyAlpha(frame, state)
+        return
+    else
+        state.useSecretValueOverride = false
+    end
+
+    state.lastRequest = "boolean"
+    state.lastBooleanVal = val
+    state.lastAlphaIfTrue = alphaIfTrue or 1
+    state.lastAlphaIfFalse = alphaIfFalse or 0
+
+    ApplyAlpha(frame, state)
+end
+
+local function ApplyAlphaHooksToFrame(frame)
+    hooksecurefunc(frame, "SetAlpha", SetAlphaHook)
+    hooksecurefunc(frame, "SetAlpha", SetAlphaFromBooleanHook)
+    HOOKED_FRAMES[frame] = true
+end
+
+local function AddFrameStateTable(frame, frameConfig)
+    frame._ahui = CopyTable(FRAME_STATE_TABLE)
+
+    local state = frame._ahui
+    state.lastAlphaScalar = frame:GetAlpha() -- may be secret
+    state.alphaMode = frameConfig.alphaMode or "multiply"
+
+    -- could have some logic or user setting determine a per-frame method
+    state.SecretValueOverride = ApplyOverrideAlpha
+
+    if state.alphaMode == "override" then
+        state.ApplyAlpha = ApplyOverrideAlpha
+        state.ApplyAlphaFromBoolean = ApplyOverrideAlpha
+    else
+        state.ApplyAlpha = ApplyMultipliedAlpha
+        state.ApplyAlphaFromBoolean = ApplyMultipliedAlphaFromBoolean
+    end
+end
+
+local function SetupFrame(frame, frameInfo)
+    if not HOOKED_FRAMES[frame] then
+        ApplyAlphaHooksToFrame(frame)
+    end
+
+    AddFrameStateTable(frame, frameInfo)
+end
+
+local function SetupAllFrames()
+    for _, frameInfo in pairs(Main.activeStrings) do
+        for _, frame in pairs(frameInfo.frames) do
+            SetupFrame(frame, frameInfo)
+        end
+    end
+end
+
+local function RestoreFrame(frame, state)
+    if not state then
+        return
+    end
+
+    frame._ahui = nil
+
+    -- preferably calling original method with all its porential hooks
+    -- our own hook is ignored because we've set frame._ahui to nil
+    if state.restoreFunc then
+        frame[state.restoreFunc](frame, state.restoreVal.arg1, state.restoreVal.arg2, state.restoreVal.arg3)
+    else
+        if state.lastRequest == "scalar" then
+            OrigSetAlpha(frame, state.lastAlphaScalar)
+        else
+            OrigSetAlphaFromBoolean(frame, state.lastBooleanVal, state.lastAlphaIfTrue, state.lastAlphaIfFalse)
+        end
+    end
+end
+
+local function RestoreAllFrames()
+    for _, frameInfo in pairs(Main.activeStrings) do
+        for _, frame in pairs(frameInfo.frames) do
+            RestoreFrame(frame, frame._ahui)
         end
     end
 end
@@ -1217,7 +1415,8 @@ local function ReplaceAllVisibilityFunctions()
 end
 
 function Frames.ResetFrames()
-    RestoreOriginalAlphaFunctions()
+    RestoreAllFrames()
+    --RestoreOriginalAlphaFunctions()
     RestoreOriginalParents()
     RestoreOriginalVisibilityFunctions()
     WipeActiveFramesLists()
@@ -1523,7 +1722,8 @@ function Frames.InitFrames()
     CreateActiveFramesList()
     FinishVisibilityFrames()
     ReparentAllCustomFrames()
-    ReplaceAllAlphaFunctions()
+    --ReplaceAllAlphaFunctions()
+    SetupAllFrames()
     ReplaceAllVisibilityFunctions()
 
     Frames.CheckMinimapSettings()

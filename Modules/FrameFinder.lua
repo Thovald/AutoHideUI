@@ -197,7 +197,7 @@ function FrameFinder.FadeOut(frame)
     local fadeDuration = 0.3
     local requiredSteps = Fading.GetRequiredSteps(fadeDuration)
     local alphaStep =  -0.75 / requiredSteps
-    frame.ahui_fadeInfo = {
+    frame._ahuiFadeInfo = {
         mode = "OUT",
         fadeDuration = fadeDuration,
         startAlpha = 1,
@@ -217,7 +217,7 @@ function FrameFinder.FadeIn(frame)
     local fadeDuration = 0.3
     local requiredSteps = Fading.GetRequiredSteps(fadeDuration)
     local alphaStep =  0.75 / requiredSteps
-    frame.ahui_fadeInfo = {
+    frame._ahuiFadeInfo = {
         mode = "IN",
         fadeDuration = fadeDuration,
         startAlpha = 0.25,

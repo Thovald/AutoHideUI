@@ -1,6 +1,8 @@
 local _, Private = ...
 local Main = Private.Main
 local Fading = Private.Fading
+local Frames = Private.Frames
+local ApplyAlpha = Frames.ApplyAlpha
 
 local  max, min = max, min
 
@@ -78,12 +80,12 @@ function Fading.SetGroupAlpha(group, targetAlpha)
     group.states.endAlpha = newAlpha
     for _, frame in pairs(group.frames) do
         if not Main.helperFrames[frame] then
-            local alphaFunc = frame._origSetAlpha or frame.SetAlpha
             local visibilityInfo = Main.framesThatToggleVisibility[frame]
             if visibilityInfo and visibilityInfo.instantVisibility then
                 tDeleteItem(FADE_QUEUE, frame)
             end
-            alphaFunc(frame, GetFrameAlpha(frame, newAlpha))
+
+            ApplyAlpha(frame, frame._ahui, GetFrameAlpha(frame, newAlpha))
         end
     end
 end
@@ -98,6 +100,7 @@ function Fading.SetAllAlpha(targetAlpha)
         if originalAlpha[frame] and not frameInfo.isInUse then
             local alphaFunc = frame._origSetAlpha or frame.SetAlpha
             alphaFunc(frame, originalAlpha[frame])
+            ApplyAlpha(frame, frame._ahui, 
         end
     end
 end
@@ -128,7 +131,7 @@ local function AutoHide_FrameFade_OnUpdate(self, elapsed)
 
 	while FADE_QUEUE[index] do
 		frame = FADE_QUEUE[index]
-		fadeInfo = FADE_QUEUE[index].ahui_fadeInfo
+		fadeInfo = FADE_QUEUE[index]._ahuiFadeInfo
 		fadeInfo.fadeTimer = fadeInfo.fadeTimer + totalElapsed
 
 		if fadeInfo.fadeTimer < fadeInfo.fadeDuration then
@@ -282,7 +285,7 @@ local function PlayFadeAnimation(group, alphaStep)
                 SetInstantVisibilityFrame(frame, group.states.endAlpha, visibilityInfo)
             else
                 tDeleteItem(FADE_QUEUE, frame) -- in case user managed to add frames to multiple groups
-                frame.ahui_fadeInfo = {
+                frame._ahuiFadeInfo = {
                     mode = group.states.fadeMode,
                     fadeDuration = GetFadeDuration(group),
                     startAlpha = group.states.startAlpha,
@@ -292,7 +295,7 @@ local function PlayFadeAnimation(group, alphaStep)
                     fadeTimer = 0,
                     alphaStep = alphaStep
                 }
-                HandleVisibilityForFade(frame, frame.ahui_fadeInfo)
+                HandleVisibilityForFade(frame, frame._ahuiFadeInfo)
                 tinsert(FADE_QUEUE, frame)
             end
         end

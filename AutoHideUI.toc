@@ -29,7 +29,7 @@ Options\Options-Conditions.lua
 Options\Options-Frames.lua
 Options\Options-Migration.lua
 
-Modules\Fading.lua
 Modules\Frames.lua
+Modules\Fading.lua
 Modules\FrameFinder.lua
 Modules\MouseoverAreas.lua

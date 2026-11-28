@@ -12,9 +12,6 @@ local HOOKED_FRAMES = {}
 Frames.missingFramesTimer = nil
 Frames.missingFrames = {}
 
-local OrigSetAlpha = getmetatable(Main.frame).__index.SetAlpha
-local OrigSetAlphaFromBoolean  = getmetatable(Main.frame).__index.SetAlphaFromBoolean
-
 -- a copy of this is attached to each frame
 local FRAME_STATE_TABLE = {
     fadeFactor = 1, -- the alpha value coming from AHUI. may be override or multiplier
@@ -1101,24 +1098,6 @@ local function GetFramesByArg(arg, val)
     return frameList
 end
 
-local function RestoreOriginalAlphaFunctions()
-    local arg, val = "forceAlpha", true
-    local frameList = GetFramesByArg(arg, val)
-    for frame in pairs(frameList) do
-
-        if frame._origSetAlpha then
-            frame.SetAlpha = frame._origSetAlpha
-            frame._origSetAlpha = nil
-        end
-
-        if frame._origSetAlphaFromBoolean then
-            frame.SetAlphaFromBoolean = frame._origSetAlphaFromBoolean
-            frame._origSetAlphaFromBoolean = nil
-        end
-
-    end
-end
-
 local function RestoreOriginalVisibilityFunctions()
     local arg, val = "forceVisibility", true
     local frameList = GetFramesByArg(arg, val)
@@ -1135,29 +1114,6 @@ local function RestoreOriginalVisibilityFunctions()
         end
 
     end
-end
-
-local function ReplaceAlphaFunctions(frame, groupInfo)
-    if frame._origSetAlpha or frame._origSetAlphaFromBoolean then
-        -- we should never get here but checking anyway cause continuing would be very bad
-        return
-    end
-
-    frame._origSetAlpha = frame.SetAlpha
-    frame.SetAlpha = function(self, alpha) end
-
-    if frame.SetAlphaFromBoolean then
-        frame._origSetAlphaFromBoolean = frame.SetAlphaFromBoolean
-        frame.SetAlphaFromBoolean = function(self)
-            if Private.Fading.IsFadeInProgress(groupInfo.states) then
-                return
-            else
-                self:_origSetAlpha(groupInfo.states.endAlpha)
-            end
-        end
-    end
-
-    frame.lastAlpha = frame:GetAlpha()
 end
 
 local function ReplaceVisibilityFunctions(frame, groupInfo)
@@ -1223,16 +1179,6 @@ end
 -- Alpha Setup
 -- ─────────────────────────────────────────────────────────────────────────────
 
-local function ReplaceAllAlphaFunctions()
-    local arg, val = "forceAlpha", true
-    local frameList = GetFramesByArg(arg, val)
-    for frame, frameInfo in pairs(frameList) do
-        if frameInfo.args.isInUse then
-            ReplaceAlphaFunctions(frame, frameInfo.group)
-        end
-    end
-end
-
 local function ApplyAlpha(frame, state, alpha)
     state.fadeFactor = alpha or state.fadeFactor
 
@@ -1248,7 +1194,7 @@ Frames.ApplyAlpha = ApplyAlpha
 
 local function ApplyOverrideAlpha(frame, state)
     local alpha = state.fadeFactor
-    OrigSetAlpha(frame, alpha)
+    frame:_ahuiSetAlpha(alpha)
 end
 
 local function HandleSecretAlphaValue(frame, state)
@@ -1264,11 +1210,11 @@ local function ApplyMultipliedAlpha(frame, state)
     end
 
     local alpha = state.lastAlphaScalar * state.fadeFactor
-    OrigSetAlpha(frame, alpha)
+    frame:_ahuiSetAlpha(alpha)
 end
 
 local function ApplyMultipliedAlphaFromBoolean(frame, state)
-    OrigSetAlphaFromBoolean(frame, state.lastBooleanVal, state.lastAlphaIfTrue * state.fadeFactor, state.lastAlphaIfFalse * state.fadeFactor)
+    frame:_ahuiSetAlphaFromBoolean(state.lastBooleanVal, state.lastAlphaIfTrue * state.fadeFactor, state.lastAlphaIfFalse * state.fadeFactor)
 end
 
 local function SetAlphaHook(frame, alpha)
@@ -1337,7 +1283,7 @@ end
 
 local function ApplyAlphaHooksToFrame(frame)
     hooksecurefunc(frame, "SetAlpha", SetAlphaHook)
-    hooksecurefunc(frame, "SetAlpha", SetAlphaFromBooleanHook)
+    hooksecurefunc(frame, "SetAlphaFromBoolean", SetAlphaFromBooleanHook)
     HOOKED_FRAMES[frame] = true
 end
 
@@ -1345,7 +1291,11 @@ local function AddFrameStateTable(frame, frameConfig)
     frame._ahui = CopyTable(FRAME_STATE_TABLE)
 
     local state = frame._ahui
-    state.lastAlphaScalar = frame:GetAlpha() -- may be secret
+    local initialAlpha = frame:GetAlpha()
+
+    state.restoreFunc = "SetAlpha"
+    state.lastAlphaScalar = initialAlpha
+    state.restoreVal.arg1 = initialAlpha
     state.alphaMode = frameConfig.alphaMode or "multiply"
 
     -- could have some logic or user setting determine a per-frame method
@@ -1365,6 +1315,12 @@ local function SetupFrame(frame, frameInfo)
         ApplyAlphaHooksToFrame(frame)
     end
 
+    if frame._ahui then
+       return
+    end
+
+    frame._ahuiSetAlpha = getmetatable(frame).__index.SetAlpha
+    frame._ahuiSetAlphaFromBoolean = getmetatable(frame).__index.SetAlphaFromBoolean
     AddFrameStateTable(frame, frameInfo)
 end
 
@@ -1374,6 +1330,10 @@ local function SetupAllFrames()
             SetupFrame(frame, frameInfo)
         end
     end
+end
+
+function Frames.SetOriginalAlpha(frame, state)
+
 end
 
 local function RestoreFrame(frame, state)
@@ -1389,11 +1349,14 @@ local function RestoreFrame(frame, state)
         frame[state.restoreFunc](frame, state.restoreVal.arg1, state.restoreVal.arg2, state.restoreVal.arg3)
     else
         if state.lastRequest == "scalar" then
-            OrigSetAlpha(frame, state.lastAlphaScalar)
+            frame:_ahuiSetAlpha(state.lastAlphaScalar)
         else
-            OrigSetAlphaFromBoolean(frame, state.lastBooleanVal, state.lastAlphaIfTrue, state.lastAlphaIfFalse)
+            frame:_ahuiSetAlphaFromBoolean(state.lastBooleanVal, state.lastAlphaIfTrue, state.lastAlphaIfFalse)
         end
     end
+
+    frame._ahuiSetAlpha = nil
+    frame._ahuiSetAlphaFromBoolean = nil
 end
 
 local function RestoreAllFrames()
@@ -1722,7 +1685,6 @@ function Frames.InitFrames()
     CreateActiveFramesList()
     FinishVisibilityFrames()
     ReparentAllCustomFrames()
-    --ReplaceAllAlphaFunctions()
     SetupAllFrames()
     ReplaceAllVisibilityFunctions()
 
@@ -1769,8 +1731,8 @@ function Frames.UpdateAyijeResourceBars()
     for _, newFrame in ipairs(newFrames) do
         tinsert(groupFrames, newFrame)
         tinsert(activeStringFrames, newFrame)
-        ReplaceAlphaFunctions(newFrame, groupInfo)
-        newFrame:_origSetAlpha(groupInfo.states.endAlpha)
+        --ReplaceAlphaFunctions(newFrame, groupInfo)
+        --newFrame:_origSetAlpha(groupInfo.states.endAlpha)
     end
 
     Main.CreateMouseoverLists()

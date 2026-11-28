@@ -10,7 +10,6 @@ local FADE_QUEUE = {}
 local totalElapsed = 0
 local FADE_THROTTLE = 0.02
 local pendingFades = {}
-local originalAlpha = {}
 Fading.offsetForFadeDelay = 0
 
 local function PickPreferredAlpha(a1, a2, mode)
@@ -19,22 +18,26 @@ local function PickPreferredAlpha(a1, a2, mode)
 end
 
 local function GetCurrentAlpha(group)
-    -- getting current alpha value so fades can reverse smoothly if necessary.
-    -- checking alpha of two frames and picking the lower one, in case a random frame was stuck or reset.
     local alphaFrame
+    local fallbackAlpha
     local idleAlpha = group.config.idleAlpha
 
     for _, frame in pairs(group.frames) do
-        if frame:IsVisible() and not Main.helperFrames[frame] then
-            if alphaFrame then
-                return min(alphaFrame, frame:GetAlpha())
+        local visibilityInfo = Main.framesThatToggleVisibility[frame]
+        if not Main.helperFrames[frame] and not (visibilityInfo and visibilityInfo.instantVisibility) then
+            local state = frame._ahui
+            if state then
+                local fadeFactor = state.fadeFactor
+                fallbackAlpha = fallbackAlpha and min(fallbackAlpha, fadeFactor) or fadeFactor
+
+                if frame:IsVisible() then
+                    alphaFrame = alphaFrame and min(alphaFrame, fadeFactor) or fadeFactor
+                end
             end
-            alphaFrame = frame:GetAlpha()
         end
     end
 
-    group.states.lastAlpha = group.states.lastAlpha or alphaFrame or idleAlpha
-    return alphaFrame or idleAlpha
+    return alphaFrame or fallbackAlpha or group.states.endAlpha or idleAlpha
 end
 
 local function GetTargetAlpha(group)
@@ -95,22 +98,6 @@ function Fading.SetAllAlpha(targetAlpha)
         Fading.SetGroupAlpha(group, targetAlpha)
     end
     Fading.UpdateAllFrameVisibility()
-
-    for frame, frameInfo in pairs(Main.activeFrames) do
-        if originalAlpha[frame] and not frameInfo.isInUse then
-            local alphaFunc = frame._origSetAlpha or frame.SetAlpha
-            alphaFunc(frame, originalAlpha[frame])
-            ApplyAlpha(frame, frame._ahui, 
-        end
-    end
-end
-
-function Fading.SaveOriginalAlphas()
-    for frame in pairs(Main.activeFrames) do
-        if not originalAlpha[frame] then
-            originalAlpha[frame] = frame:GetAlpha()
-        end
-    end
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -136,10 +123,10 @@ local function AutoHide_FrameFade_OnUpdate(self, elapsed)
 
 		if fadeInfo.fadeTimer < fadeInfo.fadeDuration then
             newAlpha = fadeInfo.currentAlpha + (fadeInfo.alphaStep * framerateDiff)
-            fadeInfo.alphaFunc(frame, newAlpha)
-            fadeInfo.currentAlpha = newAlpha
+            ApplyAlpha(frame, frame._ahui, newAlpha)
+            fadeInfo.currentAlpha = frame._ahui.fadeFactor
 		else
-			fadeInfo.alphaFunc(frame, fadeInfo.endAlpha)
+            ApplyAlpha(frame, frame._ahui, fadeInfo.endAlpha)
             tDeleteItem(FADE_QUEUE, frame)
             if fadeInfo.finishedFunc then
                 fadeInfo.finishedFunc(fadeInfo.finishedArg1, fadeInfo.finishedArg2, fadeInfo.finishedArg3, fadeInfo.finishedArg4)
@@ -220,8 +207,7 @@ end
 
 local function SetInstantVisibilityFrame(frame, targetAlpha, visibilityInfo)
     tDeleteItem(FADE_QUEUE, frame)
-    local alphaFunc = frame._origSetAlpha or frame.SetAlpha
-    alphaFunc(frame, GetFrameAlpha(frame, targetAlpha))
+    ApplyAlpha(frame, frame._ahui, GetFrameAlpha(frame, targetAlpha))
     UpdateFrameVisibility(frame, visibilityInfo, targetAlpha)
 end
 
@@ -280,7 +266,6 @@ local function PlayFadeAnimation(group, alphaStep)
     for _, frame in pairs(group.frames) do
         if not Main.helperFrames[frame] then
             local visibilityInfo = Main.framesThatToggleVisibility[frame]
-            local alphaFunc = frame._origSetAlpha or frame.SetAlpha
             if visibilityInfo and visibilityInfo.instantVisibility then
                 SetInstantVisibilityFrame(frame, group.states.endAlpha, visibilityInfo)
             else
@@ -290,7 +275,6 @@ local function PlayFadeAnimation(group, alphaStep)
                     fadeDuration = GetFadeDuration(group),
                     startAlpha = group.states.startAlpha,
                     endAlpha = group.states.endAlpha,
-                    alphaFunc = alphaFunc,
                     currentAlpha = group.states.startAlpha,
                     fadeTimer = 0,
                     alphaStep = alphaStep
@@ -309,12 +293,11 @@ end
 local function FadeImmediately(group)
     for _, frame in pairs(group.frames) do
         if not Main.helperFrames[frame] then
-            local alphaFunc = frame._origSetAlpha or frame.SetAlpha
             local frameVisibilityInfo = Main.framesThatToggleVisibility[frame]
             if frameVisibilityInfo and frameVisibilityInfo.instantVisibility then
                 SetInstantVisibilityFrame(frame, group.states.endAlpha, frameVisibilityInfo)
             else
-                alphaFunc(frame, GetFrameAlpha(frame, group.states.endAlpha))
+                ApplyAlpha(frame, frame._ahui, GetFrameAlpha(frame, group.states.endAlpha))
                 if frameVisibilityInfo then
                     UpdateFrameVisibility(frame, frameVisibilityInfo)
                 end
@@ -390,9 +373,9 @@ local function ShouldDelayFade(group)
     local fadeInDelay = group.config.fadeInDelay + Fading.offsetForFadeDelay
     local fadeOutDelay = group.config.fadeOutDelay + Fading.offsetForFadeDelay
     if group.states.fadeMode == "IN" and fadeInDelay > 0 then
-        return true, group.config.fadeInDelay
+        return true, fadeInDelay
     elseif group.states.fadeMode == "OUT" and fadeOutDelay > 0 then
-        return true, group.config.fadeOutDelay
+        return true, fadeOutDelay
     else
         return false, 0
     end

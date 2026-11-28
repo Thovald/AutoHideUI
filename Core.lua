@@ -385,7 +385,6 @@ end
 local function InitAddon()
     UpdatePlayerInfo()
     Frames.InitFrames()
-    Fading.SaveOriginalAlphas()
     Fading.ResetPendingFades()
     RegisterAllEvents()
     MouseoverAreas.CreateAreas()
@@ -405,7 +404,8 @@ function Main.SuspendAddon()
     ClearQueues()
     ManualControl.StopListening()
     ManualControl.DisableAllOverrides()
-    Fading.SetAllAlpha(1)
+    Frames.ResetFrames()
+    --Fading.SetAllAlpha(1)
 end
 
 function Main.ReInitAddon()

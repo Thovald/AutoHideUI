@@ -1327,7 +1327,9 @@ end
 local function SetupAllFrames()
     for _, frameInfo in pairs(Main.activeStrings) do
         for _, frame in pairs(frameInfo.frames) do
-            SetupFrame(frame, frameInfo)
+            if frameInfo.args.isInUse then
+                SetupFrame(frame, frameInfo)
+            end
         end
     end
 end

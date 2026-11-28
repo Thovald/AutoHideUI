@@ -8,12 +8,12 @@ local minimapHelperFrameList = {} -- mouseover helpers for when minimap is hidde
 local addonLoadedStates = {}
 local FRAME_INFO_TEMPLATE = {frames = {}, args = {}, frameString = ""}
 local DYNAMIC_ADDON_FRAMES = {}
-local HOOKED_FRAMES = {}
+local HOOKED_ALPHA_FRAMES = {}
+local HOOKED_VISIBILITY_FRAMES = {}
 Frames.missingFramesTimer = nil
 Frames.missingFrames = {}
 
--- a copy of this is attached to each frame
-local FRAME_STATE_TABLE = {
+local FRAME_ALPHA_STATE = {
     fadeFactor = 1, -- the alpha value coming from AHUI. may be override or multiplier
     alphaMode = "multiply", -- can be "override" or "multiply"
     lastRequest = "scalar", -- either "boolean" or "scalar"
@@ -29,6 +29,12 @@ local FRAME_STATE_TABLE = {
     -- because secret values may have forced us to dismiss a call
     restoreFunc = nil, -- actual name of method to call when restoring the frame
     restoreVal = {}, -- the arguments to pass into the restore method. doesn't include the frame itself
+}
+
+local FRAME_VISIBILITY_STATE = {
+    forceVisibility = false,
+    shouldShow = false,
+    restoreFunc = "Show"
 }
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -1014,24 +1020,12 @@ function Frames.ToggleHelperFrames()
         local frameString = info.frameString
         if Main.activeStrings[frameString] then
             if not Main.activeStrings[frameString].args.isInUse then
-                if frame._origHide then
-                    frame:_origHide()
-                else
-                    frame:Hide()
-                end
+                Frames.SetFrameHidden(frame, frame._ahuiVisibility)
             else
-                if frame._origHide then
-                    frame:_origShow()
-                else
-                    frame:Show()
-                end
+                Frames.SetFrameShown(frame, frame._ahuiVisibility)
             end
         else
-            if frame._origHide then
-                frame:_origHide()
-            else
-                frame:Hide()
-            end
+            Frames.SetFrameHidden(frame, frame._ahuiVisibility)
         end
     end
 end
@@ -1096,38 +1090,6 @@ local function GetFramesByArg(arg, val)
         end
     end
     return frameList
-end
-
-local function RestoreOriginalVisibilityFunctions()
-    local arg, val = "forceVisibility", true
-    local frameList = GetFramesByArg(arg, val)
-    for frame in pairs(frameList) do
-
-        if frame._origShow then
-            frame.Show = frame._origShow
-            frame._origShow = nil
-        end
-
-        if frame._origHide then
-            frame.Hide = frame._origHide
-            frame._origHide = nil
-        end
-
-    end
-end
-
-local function ReplaceVisibilityFunctions(frame, groupInfo)
-    if frame._origShow then
-        -- we should never get here but checking anyway cause continuing would be very bad
-        return
-    end
-
-    frame._origShow = frame.Show
-    frame._origHide = frame.Hide
-
-    frame.Show = function() end
-    frame.Hide = function() end
-
 end
 
 local function RestoreOriginalParents()
@@ -1218,7 +1180,7 @@ local function ApplyMultipliedAlphaFromBoolean(frame, state)
 end
 
 local function SetAlphaHook(frame, alpha)
-    local state = frame._ahui
+    local state = frame._ahuiAlpha
 
     if not state then
         return
@@ -1249,7 +1211,7 @@ local function SetAlphaHook(frame, alpha)
 end
 
 local function SetAlphaFromBooleanHook(frame, val, alphaIfTrue, alphaIfFalse)
-    local state = frame._ahui
+    local state = frame._ahuiAlpha
 
     if not state then
         return
@@ -1281,16 +1243,16 @@ local function SetAlphaFromBooleanHook(frame, val, alphaIfTrue, alphaIfFalse)
     ApplyAlpha(frame, state)
 end
 
-local function ApplyAlphaHooksToFrame(frame)
+local function ApplyAlphaHooks(frame)
     hooksecurefunc(frame, "SetAlpha", SetAlphaHook)
     hooksecurefunc(frame, "SetAlphaFromBoolean", SetAlphaFromBooleanHook)
-    HOOKED_FRAMES[frame] = true
+    HOOKED_ALPHA_FRAMES[frame] = true
 end
 
-local function AddFrameStateTable(frame, frameConfig)
-    frame._ahui = CopyTable(FRAME_STATE_TABLE)
+local function SetAlphaStateTable(frame, frameConfig)
+    frame._ahuiAlpha = CopyTable(FRAME_ALPHA_STATE)
 
-    local state = frame._ahui
+    local state = frame._ahuiAlpha
     local initialAlpha = frame:GetAlpha()
 
     state.restoreFunc = "SetAlpha"
@@ -1310,18 +1272,132 @@ local function AddFrameStateTable(frame, frameConfig)
     end
 end
 
-local function SetupFrame(frame, frameInfo)
-    if not HOOKED_FRAMES[frame] then
-        ApplyAlphaHooksToFrame(frame)
+local function SetupFrameAlphaHandler(frame, frameInfo)
+    -- need conditional to ignore arg for frames that won't be fading!
+    if frame._ahuiAlpha then
+        return
     end
 
-    if frame._ahui then
-       return
+    if not HOOKED_ALPHA_FRAMES[frame] then
+        ApplyAlphaHooks(frame)
     end
 
     frame._ahuiSetAlpha = getmetatable(frame).__index.SetAlpha
     frame._ahuiSetAlphaFromBoolean = getmetatable(frame).__index.SetAlphaFromBoolean
-    AddFrameStateTable(frame, frameInfo)
+    SetAlphaStateTable(frame, frameInfo)
+end
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Visibility Setup
+-- ─────────────────────────────────────────────────────────────────────────────
+
+local function SetFrameShown(frame, state)
+    if not state then
+        frame:Show()
+        return
+    end
+
+    state.forceVisibility = true
+    state.shouldShow = true
+    frame:_ahuiShow()
+end
+Frames.SetFrameShown = SetFrameShown
+
+local function SetFrameHidden(frame, state)
+    if not state then
+        frame:Hide()
+        return
+    end
+
+    state.forceVisibility = true
+    state.shouldShow = false
+    frame:_ahuiHide()
+end
+Frames.SetFrameHidden = SetFrameHidden
+
+local function SetFrameVisibilityToDefault(frame, state)
+    if not state then
+        return
+    end
+
+    state.forceVisibility = false
+    frame[state.restoreFunc](frame)
+end
+Frames.SetFrameVisibilityToDefault = SetFrameVisibilityToDefault
+
+local function ShowHook(frame)
+    local state = frame._ahuiVisibility
+
+    if not state then
+        return
+    end
+
+    state.restoreFunc = "Show"
+
+    if state.forceVisibility then
+        if state.shouldShow then
+            frame:_ahuiShow()
+        else
+            frame:_ahuiHide()
+        end
+    end
+end
+
+local function HideHook(frame)
+    local state = frame._ahuiVisibility
+
+    if not state then
+        return
+    end
+
+    state.restoreFunc = "Hide"
+
+    if state.forceVisibility then
+        if state.shouldShow then
+            frame:_ahuiShow()
+        else
+            frame:_ahuiHide()
+        end
+    end
+end
+
+local function ApplyVisibilityHooks(frame)
+    hooksecurefunc(frame, "Show", ShowHook)
+    hooksecurefunc(frame, "Hide", HideHook)
+    HOOKED_VISIBILITY_FRAMES[frame] = true
+end
+
+local function SetupFrameVisibilityHandler(frame, frameInfo)
+    if frame._ahuiVisibility or not frameInfo.args.forceVisibility then
+        return
+    end
+
+    if not HOOKED_VISIBILITY_FRAMES[frame] then
+        ApplyVisibilityHooks(frame)
+    end
+
+    frame._ahuiShow = getmetatable(frame).__index.Show
+    frame._ahuiHide = getmetatable(frame).__index.Hide
+    frame._ahuiVisibility = CopyTable(FRAME_VISIBILITY_STATE)
+
+    local state = frame._ahuiVisibility
+    local isShown = frame:IsShown()
+
+    if issecretvalue(isShown) then
+        state.restoreFunc = "Show"
+    else
+        state.restoreFunc = isShown and "Show" or "Hide"
+    end
+
+end
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Frame Setup
+-- ─────────────────────────────────────────────────────────────────────────────
+
+local function SetupFrame(frame, frameInfo)
+    SetupFrameAlphaHandler(frame, frameInfo)
+    SetupFrameVisibilityHandler(frame, frameInfo)
 end
 
 local function SetupAllFrames()
@@ -1334,19 +1410,15 @@ local function SetupAllFrames()
     end
 end
 
-function Frames.SetOriginalAlpha(frame, state)
-
-end
-
-local function RestoreFrame(frame, state)
+function RestoreFrameAlpha(frame, state)
     if not state then
         return
     end
 
-    frame._ahui = nil
+    frame._ahuiAlpha = nil
 
     -- preferably calling original method with all its porential hooks
-    -- our own hook is ignored because we've set frame._ahui to nil
+    -- our own hook is ignored because we've set frame._ahuiAlpha to nil
     if state.restoreFunc then
         frame[state.restoreFunc](frame, state.restoreVal.arg1, state.restoreVal.arg2, state.restoreVal.arg3)
     else
@@ -1361,31 +1433,38 @@ local function RestoreFrame(frame, state)
     frame._ahuiSetAlphaFromBoolean = nil
 end
 
+local function RestoreFrameVisibility(frame, state)
+    if not state then
+        return
+    end
+
+    frame._ahuiVisibility = nil
+
+    frame[state.restoreFunc](frame)
+end
+
+local function RestoreFrame(frame)
+    RestoreFrameAlpha(frame, frame._ahuiAlpha)
+    RestoreFrameVisibility(frame, frame._ahuiVisibility)
+end
+
 local function RestoreAllFrames()
     for _, frameInfo in pairs(Main.activeStrings) do
         for _, frame in pairs(frameInfo.frames) do
-            RestoreFrame(frame, frame._ahui)
-        end
-    end
-end
-
-local function ReplaceAllVisibilityFunctions()
-    local arg, val = "forceVisibility", true
-    local frameList = GetFramesByArg(arg, val)
-    for frame, frameInfo in pairs(frameList) do
-        if frameInfo.args.isInUse then
-            ReplaceVisibilityFunctions(frame, frameInfo.group)
+            RestoreFrame(frame)
         end
     end
 end
 
 function Frames.ResetFrames()
     RestoreAllFrames()
-    --RestoreOriginalAlphaFunctions()
     RestoreOriginalParents()
-    RestoreOriginalVisibilityFunctions()
     WipeActiveFramesLists()
 end
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Frame Collection
+-- ─────────────────────────────────────────────────────────────────────────────
 
 local function CreateFrameGroup(groupDB, dbIndex)
     local groupInfo = {
@@ -1688,8 +1767,6 @@ function Frames.InitFrames()
     FinishVisibilityFrames()
     ReparentAllCustomFrames()
     SetupAllFrames()
-    ReplaceAllVisibilityFunctions()
-
     Frames.CheckMinimapSettings()
 end
 
@@ -1733,8 +1810,6 @@ function Frames.UpdateAyijeResourceBars()
     for _, newFrame in ipairs(newFrames) do
         tinsert(groupFrames, newFrame)
         tinsert(activeStringFrames, newFrame)
-        --ReplaceAlphaFunctions(newFrame, groupInfo)
-        --newFrame:_origSetAlpha(groupInfo.states.endAlpha)
     end
 
     Main.CreateMouseoverLists()

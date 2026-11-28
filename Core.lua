@@ -405,7 +405,6 @@ function Main.SuspendAddon()
     ManualControl.StopListening()
     ManualControl.DisableAllOverrides()
     Frames.ResetFrames()
-    --Fading.SetAllAlpha(1)
 end
 
 function Main.ReInitAddon()

@@ -25,7 +25,7 @@ local function GetCurrentAlpha(group)
     for _, frame in pairs(group.frames) do
         local visibilityInfo = Main.framesThatToggleVisibility[frame]
         if not Main.helperFrames[frame] and not (visibilityInfo and visibilityInfo.instantVisibility) then
-            local state = frame._ahui
+            local state = frame._ahuiAlpha
             if state then
                 local fadeFactor = state.fadeFactor
                 fallbackAlpha = fallbackAlpha and min(fallbackAlpha, fadeFactor) or fadeFactor
@@ -88,7 +88,7 @@ function Fading.SetGroupAlpha(group, targetAlpha)
                 tDeleteItem(FADE_QUEUE, frame)
             end
 
-            ApplyAlpha(frame, frame._ahui, GetFrameAlpha(frame, newAlpha))
+            ApplyAlpha(frame, frame._ahuiAlpha, GetFrameAlpha(frame, newAlpha))
         end
     end
 end
@@ -123,10 +123,10 @@ local function AutoHide_FrameFade_OnUpdate(self, elapsed)
 
 		if fadeInfo.fadeTimer < fadeInfo.fadeDuration then
             newAlpha = fadeInfo.currentAlpha + (fadeInfo.alphaStep * framerateDiff)
-            ApplyAlpha(frame, frame._ahui, newAlpha)
-            fadeInfo.currentAlpha = frame._ahui.fadeFactor
+            ApplyAlpha(frame, frame._ahuiAlpha, newAlpha)
+            fadeInfo.currentAlpha = frame._ahuiAlpha.fadeFactor
 		else
-            ApplyAlpha(frame, frame._ahui, fadeInfo.endAlpha)
+            ApplyAlpha(frame, frame._ahuiAlpha, fadeInfo.endAlpha)
             tDeleteItem(FADE_QUEUE, frame)
             if fadeInfo.finishedFunc then
                 fadeInfo.finishedFunc(fadeInfo.finishedArg1, fadeInfo.finishedArg2, fadeInfo.finishedArg3, fadeInfo.finishedArg4)
@@ -169,17 +169,9 @@ function Fading.SetVisibilityFromAlpha(frame, endAlpha, threshold)
     end
 
     if endAlpha > threshold then
-        if frame._origShow then
-            frame:_origShow()
-        else
-            frame:Show()
-        end
+        Frames.SetFrameShown(frame, frame._ahuiVisibility)
     else
-        if frame._origHide then
-            frame:_origHide()
-        else
-            frame:Hide()
-        end
+        Frames.SetFrameHidden(frame, frame._ahuiVisibility)
     end
 end
 
@@ -191,23 +183,15 @@ local function UpdateFrameVisibility(frame, frameInfo, targetAlpha)
     local alpha = targetAlpha or frameInfo.group.states.endAlpha
 
     if alpha >= frameInfo.threshold and not isShown then
-        if frame._origShow then
-            frame:_origShow()
-        else
-            frame:Show()
-        end
+        Frames.SetFrameShown(frame, frame._ahuiVisibility)
     elseif alpha < frameInfo.threshold and isShown then
-        if frame._origHide then
-            frame:_origHide()
-        else
-            frame:Hide()
-        end
+        Frames.SetFrameHidden(frame, frame._ahuiVisibility)
     end
 end
 
 local function SetInstantVisibilityFrame(frame, targetAlpha, visibilityInfo)
     tDeleteItem(FADE_QUEUE, frame)
-    ApplyAlpha(frame, frame._ahui, GetFrameAlpha(frame, targetAlpha))
+    ApplyAlpha(frame, frame._ahuiAlpha, GetFrameAlpha(frame, targetAlpha))
     UpdateFrameVisibility(frame, visibilityInfo, targetAlpha)
 end
 
@@ -217,17 +201,9 @@ function Fading.UpdateAllFrameVisibility(setVisibilityToValue)
             if setVisibilityToValue == nil or not frame:IsProtected() then
                 UpdateFrameVisibility(frame, frameInfo)
             elseif setVisibilityToValue then
-                if frame._origShow then
-                    frame:_origShow()
-                else
-                    frame:Show()
-                end
+                Frames.SetFrameShown(frame, frame._ahuiVisibility)
             else
-                if frame._origHide then
-                    frame:_origHide()
-                else
-                    frame:Hide()
-                end
+                Frames.SetFrameHidden(frame, frame._ahuiVisibility)
             end
         end
     end
@@ -297,7 +273,7 @@ local function FadeImmediately(group)
             if frameVisibilityInfo and frameVisibilityInfo.instantVisibility then
                 SetInstantVisibilityFrame(frame, group.states.endAlpha, frameVisibilityInfo)
             else
-                ApplyAlpha(frame, frame._ahui, GetFrameAlpha(frame, group.states.endAlpha))
+                ApplyAlpha(frame, frame._ahuiAlpha, GetFrameAlpha(frame, group.states.endAlpha))
                 if frameVisibilityInfo then
                     UpdateFrameVisibility(frame, frameVisibilityInfo)
                 end

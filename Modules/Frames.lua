@@ -12,6 +12,9 @@ local HOOKED_ALPHA_FRAMES = {}
 local HOOKED_VISIBILITY_FRAMES = {}
 Frames.missingFramesTimer = nil
 Frames.missingFrames = {}
+Frames.remainingTries = 0
+Frames.MAX_RETRY = 5
+Frames.RETRY_INTERVAL = 2
 
 local FRAME_ALPHA_STATE = {
     fadeFactor = 1, -- the alpha value coming from AHUI. may be override or multiplier

@@ -10,6 +10,9 @@ local FRAME_INFO_TEMPLATE = {frames = {}, args = {}, frameString = ""}
 local DYNAMIC_ADDON_FRAMES = {}
 Frames.missingFramesTimer = nil
 Frames.missingFrames = {}
+Frames.remainingTries = 0
+Frames.MAX_RETRY = 5
+Frames.RETRY_INTERVAL = 2
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Spell Flyout Frame

@@ -495,21 +495,31 @@ function Main.CancelMissingFramesTimer()
 end
 
 local function ReCheckMissingFrames()
+    Frames.missingFramesTimer = nil
+    Frames.remainingTries = Frames.remainingTries - 1
+
     for _, info in ipairs(Frames.missingFrames) do
         local frameString, groupDB = unpack(info)
         local frameInfo = Frames.GetAllFrameObjectsFromString(frameString, groupDB)
         if frameInfo then
-            --print("found frame! running reinit")
             Main.ReInitAddon()
-            return
         end
     end
+
+    if Frames.remainingTries <= 0 then
+        return
+    end
+
+    Frames.missingFramesTimer = C_Timer.NewTimer(Frames.RETRY_INTERVAL, ReCheckMissingFrames)
 end
 
 local function QueueMissingFramesCheck()
+    Main.CancelMissingFramesTimer()
+    Frames.remainingTries = Frames.MAX_RETRY
+
     if #Frames.missingFrames > 0 then
         Main.CancelMissingFramesTimer()
-        Frames.missingFramesTimer = C_Timer.NewTimer(3, ReCheckMissingFrames)
+        Frames.missingFramesTimer = C_Timer.NewTimer(Frames.RETRY_INTERVAL, ReCheckMissingFrames)
     end
 end
 

@@ -5,6 +5,19 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.2.37",
+        date = "Nov 30th",
+        entries = {
+            {
+                title = "Misc",
+                content =  {
+                    "Now retrying for missing frames on login every 2sec for up to 10 seconds.|n"..
+                    "This should more reliable catch Frames of AddOns that initialize their Frames very late. Like Questie.",
+                },
+            },
+        },
+    },
+    {
         version = "1.2.36",
         date = "Nov 27th",
         entries = {

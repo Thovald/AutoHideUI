@@ -65,7 +65,6 @@ ConditionsTab.CONDITION_DEFINITIONS = {
         },
         events = {
             "PLAYER_ENTERING_WORLD",
-            "LOADING_SCREEN_DISABLED",
             "ACTIVE_DELVE_DATA_UPDATE",
         },
         type = "parent",

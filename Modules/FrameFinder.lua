@@ -337,6 +337,15 @@ local function HighlightHelperFrameAtCursor(step, frame)
     end
 end
 
+local function AddCollectedFrame(frame)
+    if collectedFrames[frame] then
+        return
+    end
+
+    tinsert(collectedFrames, frame)
+    collectedFrames[frame] = true
+end
+
 local function ShouldCollectFrame(frame)
     local name = frame:GetName()
     local onBlackList = BLACK_LIST[name] or ignoredFrames[name]
@@ -348,7 +357,7 @@ local function ShouldCollectFrame(frame)
     -- causing taint when running GetSize on some of these frames.
     -- only seems to happen on hidden frames.
     if not frame:IsVisible() then
-        return true
+        return false
     end
 
     local width, height = frame:GetSize()
@@ -393,7 +402,7 @@ local function CollectChildFrames(frame, depth, visited)
     for i, child in ipairs(children) do
         if IsValidFrame(child) then
             if ShouldCollectFrame(child) then
-                tinsert(collectedFrames, child)
+                AddCollectedFrame(child)
             end
 
             if ShouldCollectChildFrames(child) then
@@ -409,7 +418,7 @@ function FrameFinder.CollectFrames()
     for _, frame in ipairs(children) do
         if IsValidFrame(frame) then
             if ShouldCollectFrame(frame) then
-                tinsert(collectedFrames, frame)
+                AddCollectedFrame(frame)
             end
 
             if ShouldCollectChildFrames(frame) then

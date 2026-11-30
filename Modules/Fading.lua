@@ -86,6 +86,7 @@ function Fading.SetGroupAlpha(group, targetAlpha)
             local visibilityInfo = Main.framesThatToggleVisibility[frame]
             if visibilityInfo and visibilityInfo.instantVisibility then
                 tDeleteItem(FADE_QUEUE, frame)
+                frame._ahuiFadeInfo = nil
             end
 
             ApplyAlpha(frame, frame._ahuiAlpha, GetFrameAlpha(frame, newAlpha))
@@ -98,6 +99,17 @@ function Fading.SetAllAlpha(targetAlpha)
         Fading.SetGroupAlpha(group, targetAlpha)
     end
     Fading.UpdateAllFrameVisibility()
+end
+
+local function ApplyFadeAlpha(frame, alpha)
+    local state = frame._ahuiAlpha
+    if state then
+        ApplyAlpha(frame, state, alpha)
+        return state.fadeFactor
+    end
+
+    frame:SetAlpha(alpha)
+    return alpha
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -118,20 +130,20 @@ local function AutoHide_FrameFade_OnUpdate(self, elapsed)
 
 	while FADE_QUEUE[index] do
 		frame = FADE_QUEUE[index]
-		fadeInfo = FADE_QUEUE[index]._ahuiFadeInfo
+		fadeInfo = frame._ahuiFadeInfo
 		fadeInfo.fadeTimer = fadeInfo.fadeTimer + totalElapsed
 
 		if fadeInfo.fadeTimer < fadeInfo.fadeDuration then
             newAlpha = fadeInfo.currentAlpha + (fadeInfo.alphaStep * framerateDiff)
-            ApplyAlpha(frame, frame._ahuiAlpha, newAlpha)
-            fadeInfo.currentAlpha = frame._ahuiAlpha.fadeFactor
+            fadeInfo.currentAlpha = ApplyFadeAlpha(frame, newAlpha)
 		else
-            ApplyAlpha(frame, frame._ahuiAlpha, fadeInfo.endAlpha)
+            ApplyFadeAlpha(frame, fadeInfo.endAlpha)
             tDeleteItem(FADE_QUEUE, frame)
             if fadeInfo.finishedFunc then
                 fadeInfo.finishedFunc(fadeInfo.finishedArg1, fadeInfo.finishedArg2, fadeInfo.finishedArg3, fadeInfo.finishedArg4)
                 fadeInfo.finishedFunc = nil
             end
+            frame._ahuiFadeInfo = nil
 		end
 
 		index = index + 1
@@ -153,6 +165,10 @@ function Fading.AddToFadeQueue(frame)
 end
 
 function Fading.WipeFadeQueue()
+    for _, frame in pairs(FADE_QUEUE) do
+        frame._ahuiFadeInfo = nil
+    end
+
     wipe(FADE_QUEUE)
     Main.frame:SetScript("OnUpdate", nil)
 end
@@ -160,6 +176,7 @@ end
 function Fading.RemoveGroupFromFadeQueue(group)
     for _, frame in ipairs(group.frames) do
         tDeleteItem(FADE_QUEUE, frame)
+        frame._ahuiFadeInfo = nil
     end
 end
 
@@ -191,6 +208,7 @@ end
 
 local function SetInstantVisibilityFrame(frame, targetAlpha, visibilityInfo)
     tDeleteItem(FADE_QUEUE, frame)
+    frame._ahuiFadeInfo = nil
     ApplyAlpha(frame, frame._ahuiAlpha, GetFrameAlpha(frame, targetAlpha))
     UpdateFrameVisibility(frame, visibilityInfo, targetAlpha)
 end

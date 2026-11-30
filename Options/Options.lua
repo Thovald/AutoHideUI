@@ -797,6 +797,7 @@ local function CompleteOptionsClose()
     RunNextFrame(function()
         if Private.QueueFrameFinder then
             Main.SuspendAddon()
+            Private.Frames.InitFrames()
             Private.FrameFinder:ShowWindow()
             Private.QueueFrameFinder = false
         elseif Private.QueueMouseoverAreas then

@@ -1410,7 +1410,7 @@ local function SetupAllFrames()
     end
 end
 
-function RestoreFrameAlpha(frame, state)
+local function RestoreFrameAlpha(frame, state)
     if not state then
         return
     end

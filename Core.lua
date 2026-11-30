@@ -1026,7 +1026,8 @@ local function OnInstanceChange()
         return
     end
 
-    Main.ReInitAddon()
+    --Main.ReInitAddon()
+    ConditionInstance()
     lastInstanceCheck = currentTime
 end
 
@@ -1034,7 +1035,7 @@ local function OnDelveUpdate()
     local currentDelve = HasActiveDelve()
     if currentDelve ~= lastDelve then
         lastDelve = currentDelve
-        Main.ReInitAddon()
+        ConditionInstance()
     end
 end
 
@@ -1189,7 +1190,6 @@ local EVENT_HANDLER = {
     PLAYER_REGEN_DISABLED = function() OnCombatChange(true) end,
     PLAYER_REGEN_ENABLED = function() OnCombatChange(false) end,
     PLAYER_ENTERING_WORLD = OnInstanceChange,
-    LOADING_SCREEN_DISABLED = OnInstanceChange,
     ACTIVE_DELVE_DATA_UPDATE = OnDelveUpdate,
     WORLD_CURSOR_TOOLTIP_UPDATE = OnMouseover,
     UPDATE_MOUSEOVER_UNIT = OnMouseover,

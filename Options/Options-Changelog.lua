@@ -5,6 +5,54 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.3.0",
+        date = "Nov 24th",
+        entries = {
+            {
+                title = "New",
+                content =  {
+                    "New feature to permanently hide frames.|n"..
+                    "Accessible in the new \"Hide Setup\" tab.",
+
+                    "Renamed \"Group Setup\" tab to \"Fade Setup\".",
+
+                    "Removed \"Force Alpha on AddOn-Frames\" option in \"Fade Settings\" tab.",
+
+                    "New \"Alpha Mode\" option in \"Fade Settings\" tab to control whether AutoHideUI's Alpha should be multiplied with a frame's Alpha or override it.|n"..
+                    "Set to \"Multiply\" by default. This better preserves a frame's original Alpha (ex: range-check fades) and avoids forcing frames visible that were supposed to be hidden (ex: EllesmereUI's resource bars).",
+
+                    "New flyout options menu for every frame in the \"Frame Selection\" tab.|n"..
+                    "Offers per-frame customization for \"Alpha Mode\", \"Ignore Mouseover\", \"Ignore Fade\" as well as some frame-specific unique options.|n"..
+                    "This will come to Custom Frames as well at a later date.",
+
+                },
+            },
+            {
+                title = "Misc",
+                content =  {
+                    "Major rewrite to \"Frame Collection\" and \"Alpha Handling\" code to fix long-standing bugs and enable new features.|n"..
+                    "This should mostly be an invisible change, but let me know if something isn't working the same way it used to."
+                },
+            },
+            {
+                title = "Fixes",
+                content =  {
+                    "Fixed source of taint, causing possible errors down the line.|n"..
+                    "Particularly with the Cooldown Manager when respeccing.",
+
+                    "Manual Overrides no longer reset after loading screens",
+
+                    "3D-portraits in EllesmereUI and ElvUI will now hide with their UnitFrame.",
+
+                    "Fixed FrameFinder not filtering out frames anymore that can be selected in the regular GUI.",
+
+                    "Fixed excessive frame collection in FrameFinder.",
+
+                },
+            },
+        },
+    },
+    {
         version = "1.2.36",
         date = "Nov 27th",
         entries = {

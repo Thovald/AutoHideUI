@@ -10,11 +10,12 @@ local FRAME_INFO_TEMPLATE = {frames = {}, args = {}, frameString = ""}
 local DYNAMIC_ADDON_FRAMES = {}
 local HOOKED_ALPHA_FRAMES = {}
 local HOOKED_VISIBILITY_FRAMES = {}
-Frames.missingFramesTimer = nil
+local missingFramesTimer = nil
 Frames.missingFrames = {}
-Frames.remainingTries = 0
-Frames.MAX_RETRY = 5
-Frames.RETRY_INTERVAL = 2
+local remainingTries = 0
+local MAX_RETRY_TIME_DEFAULT = 10
+local MAX_RETRY_TIME_OVERRIDE = nil
+local RETRY_INTERVAL = 2
 
 local FRAME_ALPHA_STATE = {
     fadeFactor = 1, -- the alpha value coming from AHUI. may be override or multiplier
@@ -89,6 +90,76 @@ local function HookLABFlyoutHandlerFrame()
     LABFlyoutHandlerFrame:HookScript("OnHide", function() RunNextFrame(SpellFlyoutOnHide) end)
     IS_HOOKED_LABFlyoutHandlerFrame = true
     spellFlyoutFrame = LABFlyoutHandlerFrame
+end
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Missing Frames Check
+-- ─────────────────────────────────────────────────────────────────────────────
+
+function Frames.CancelMissingFramesTimer()
+    if missingFramesTimer then
+        missingFramesTimer:Cancel()
+        missingFramesTimer = nil
+    end
+end
+
+local function ReCheckMissingFrames()
+    local frameFound = false
+    missingFramesTimer = nil
+    remainingTries = remainingTries - 1
+
+    for _, info in ipairs(Frames.missingFrames) do
+        local frameString, groupDB = unpack(info)
+        local frameInfo = Frames.GetAllFrameObjectsFromString(frameString, groupDB)
+        if frameInfo then
+            frameFound = true
+        end
+    end
+
+    if frameFound then
+        Main.ReInitAddon()
+    end
+
+    if remainingTries <= 0 or #Frames.missingFrames == 0 then
+        Frames.CancelMissingFramesTimer()
+        return
+    end
+
+    missingFramesTimer = C_Timer.NewTimer(RETRY_INTERVAL, ReCheckMissingFrames)
+end
+
+local function CheckForQuestieTracker()
+    -- The timing of when Questie's QuestTracker frame is created highly depends on the game's framerate.
+    for _, groupDB in ipairs(Private.db.profile.groups) do
+        if string.match(groupDB.config.customFrames, "Questie_BaseFrame") then
+        local questie = _G["Questie"]
+        local trackerEnabled = questie
+            and questie.db
+            and questie.db.profile
+            and questie.db.profile.trackerEnabled
+            return trackerEnabled
+        end
+    end
+
+    return false
+end
+
+function Frames.SetupInitialMissingFramesCheck()
+    if CheckForQuestieTracker() then
+        MAX_RETRY_TIME_OVERRIDE = 30
+    end
+
+end
+
+function Frames.QueueMissingFramesCheck()
+    Frames.CancelMissingFramesTimer()
+    remainingTries = (MAX_RETRY_TIME_OVERRIDE or MAX_RETRY_TIME_DEFAULT) / RETRY_INTERVAL
+    MAX_RETRY_TIME_OVERRIDE = nil
+
+    if #Frames.missingFrames > 0 then
+        Frames.CancelMissingFramesTimer()
+        missingFramesTimer = C_Timer.NewTimer(RETRY_INTERVAL, ReCheckMissingFrames)
+    end
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -1074,6 +1145,7 @@ function Frames.GetFrameObjectFromString(frameString)
 end
 
 local function WipeActiveFramesLists()
+    wipe(Frames.missingFrames)
     wipe(Main.activeStrings)
     wipe(Main.activeGroups)
     wipe(Main.activeFrames)

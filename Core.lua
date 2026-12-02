@@ -352,6 +352,8 @@ local function ResetStates()
 end
 
 local function CancelTickers()
+    Frames.CancelMissingFramesTimer()
+
     if mouseoverTicker then
         mouseoverTicker:Cancel()
         mouseoverTicker = nil
@@ -370,8 +372,7 @@ local function ClearQueues()
 end
 
 local function ResetAddon()
-    Main.CancelMissingFramesTimer()
-    wipe(Frames.missingFrames)
+    Frames.CancelMissingFramesTimer()
     Frames.ResetFrames()
     MouseoverAreas.ClearAreas()
     ResetStates()
@@ -395,8 +396,6 @@ local function InitAddon()
     Main.UpdateAllConditions()
     Fading.SetAllAlpha()
     ManualControl.StartListening()
-
-    --print("Init done! Missing Frames:", #Frames.missingFrames)
 end
 
 function Main.SuspendAddon()
@@ -485,42 +484,6 @@ function Main.GetConditionsSettings(conditionsDB)
     end
 
     return conditions
-end
-
-function Main.CancelMissingFramesTimer()
-    if Frames.missingFramesTimer then
-        Frames.missingFramesTimer:Cancel()
-        Frames.missingFramesTimer = nil
-    end
-end
-
-local function ReCheckMissingFrames()
-    Frames.missingFramesTimer = nil
-    Frames.remainingTries = Frames.remainingTries - 1
-
-    for _, info in ipairs(Frames.missingFrames) do
-        local frameString, groupDB = unpack(info)
-        local frameInfo = Frames.GetAllFrameObjectsFromString(frameString, groupDB)
-        if frameInfo then
-            Main.ReInitAddon()
-        end
-    end
-
-    if Frames.remainingTries <= 0 then
-        return
-    end
-
-    Frames.missingFramesTimer = C_Timer.NewTimer(Frames.RETRY_INTERVAL, ReCheckMissingFrames)
-end
-
-local function QueueMissingFramesCheck()
-    Main.CancelMissingFramesTimer()
-    Frames.remainingTries = Frames.MAX_RETRY
-
-    if #Frames.missingFrames > 0 then
-        Main.CancelMissingFramesTimer()
-        Frames.missingFramesTimer = C_Timer.NewTimer(Frames.RETRY_INTERVAL, ReCheckMissingFrames)
-    end
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -963,9 +926,10 @@ local function OnFirstFrame()
         if Config.isOptionsOpen then
             return
         end
+        Frames.SetupInitialMissingFramesCheck()
         InitAddon()
         Fading.UpdateAllFrameVisibility()
-        QueueMissingFramesCheck()
+        Frames.QueueMissingFramesCheck()
     end)
 end
 

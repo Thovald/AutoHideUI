@@ -440,7 +440,7 @@ local function SetHelperFrameSelected(frame, val)
     end
 end
 
-function ClearAllHelperSelection()
+local function ClearAllHelperSelection()
     for _, helperFrame in ipairs(helperFrameList) do
         if helperFrame.selected then
             SetHelperFrameSelected(helperFrame, false)

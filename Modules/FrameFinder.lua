@@ -239,8 +239,12 @@ end
 
 local function StopAnimation(frame)
     if frame then
+        local targetFrame = frame.frame
         Fading.WipeFadeQueue()
-        frame.frame:SetAlpha(frame.alpha)
+        targetFrame:SetAlpha(frame.alpha) -- sets the desired alpha, then our hook resets it
+        if targetFrame._ahuiAlpha then
+            Private.Frames.ApplyAlpha(targetFrame, targetFrame._ahuiAlpha, frame.alpha)
+        end
     end
 end
 

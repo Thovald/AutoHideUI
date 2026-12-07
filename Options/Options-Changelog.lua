@@ -18,8 +18,10 @@ local CHANGELOG_DATA = {
             {
                 title = "Fixes",
                 content =  {
-                    "Fixed source of taint, causing possible errors down the line.|n"..
+                    "Fixed sources of taint, causing possible errors down the line.|n"..
                     "Particularly with the Cooldown Manager when respeccing.",
+
+                    "Inactive EllesmereUI resource bars are now properly excluded from fading.",
 
                     "Manual Overrides no longer reset after loading screens",
 

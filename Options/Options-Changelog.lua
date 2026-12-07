@@ -5,7 +5,7 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
-        version = "1.2.38",
+        version = "1.2.39",
         date = "Dec 7th",
         entries = {
             {

@@ -5,6 +5,26 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.2.40",
+        date = "Dec 8th",
+        entries = {
+            {
+                title = "Misc",
+                content =  {
+                    "Improved Mouseover Handling to improve responsiveness, performance and to support frames that could not be polled with the previous method.",
+                    "Removed \"Force Alpha on AddOn Frames\" setting because it's no longer needed."
+                },
+
+            },
+            {
+                title = "Fixes",
+                content =  {
+                    "Fixed a recently introduced bug where the ChatFrame could throw an error if the user had multiple groups.",
+                },
+            },
+        },
+    },
+    {
         version = "1.2.39",
         date = "Dec 7th",
         entries = {

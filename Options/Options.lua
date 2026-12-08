@@ -51,7 +51,6 @@ local GROUP_TEMPLATE = {
         normalAlphaPref = 1, -- 1 = highest, 2 = lowest
         prioAlphaPref = 1,
         customFrames = "",
-        forceAlpha = true,
     },
     states = {},
     mouseoverAreas = {},
@@ -422,15 +421,6 @@ local OPTIONS_TAB_FADE = {
                     name = " ",
                     width = 0.2,
                     order = 2,
-                },
-                checkbox_forceAlpha = {
-                    type = "toggle",
-                    name = L["checkbox_forceAlpha"],
-                    desc = L["desc_forceAlpha"],
-                    width = 1.3,
-                    get = function(info) return Private.db.profile.groups[Config.selectedGroup].config.forceAlpha end,
-                    set = function(info, value) Private.db.profile.groups[Config.selectedGroup].config.forceAlpha = value end,
-                    order = 3,
                 },
                 descrAlphaPref = {
                     type = "description",

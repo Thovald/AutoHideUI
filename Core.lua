@@ -42,9 +42,12 @@ Main.activeGroups = {} -- [1] = { frames = {frameObject, ...}, config = {}, stat
 Main.activeFrames = {} -- {frameObject = {isInUse = bool, isCustom = bool, group = groupTable, frameString = string}, ...}
 
 -- used to only create and run mouseover stuff where it's needed
+local MOUSEOVER_PREFERENCE = "hooks" -- could be a group-setting in the future
 local mouseoverTicker
 local mouseoverFrames = {} -- {frameObject = groupTable, ...}
 local mouseoverGroups = {} -- {groupTable = true, ...}
+local hookedMouseoverFrames = {}
+local polledMouseoverGroups = {}
 local MOUSE_TICKER_INTERVAL = 0.125
 
 -- health-check stuff
@@ -105,7 +108,7 @@ Main.DEFAULT_STATES = {
     startAlpha = 1,
     endAlpha = 1,
     fadeEndTime = 0, -- if GetTime() < fadeEndTime we measure and use currentAlpha as startAlpha
-    lastMouseover = nil, -- mouseover is polled constantly. only updating when current and last are different.
+    lastMouseover = nil, -- combined polling/hook state; only update when it changes.
     fadeMode = "",
     priorityFade = false, -- if fadeMode == "OUT" and priority, we fade out without delay
     activeConditions = { -- key: name of condition -- value: false or alpha of condition
@@ -307,42 +310,6 @@ local function GetGroupsForMouseoverFrame(frameGroup, globalGroups)
     return groupList
 end
 
-function Main.CreateMouseoverLists()
-    wipe(mouseoverFrames)
-    wipe(mouseoverGroups)
-    local globalGroups = {}
-
-    for _, group in ipairs(Main.activeGroups) do
-        if group.conditions.mouseover.enabled then
-            mouseoverGroups[group] = true
-        end
-
-        -- means this group responds to mouseovers events from any group
-        if group.conditions.mouseover.trigger == 2 then
-            globalGroups[group] = true
-        end
-    end
-
-    for group in pairs(mouseoverGroups) do
-        for _, frame in pairs(group.frames) do
-            local mouseoverState = frame:IsMouseOver()
-            local visibilityState = frame:IsVisible()
-            if not frame:IsAnchoringRestricted(group) and canaccessvalue(mouseoverState) and canaccessvalue(visibilityState) then
-                mouseoverFrames[frame] = GetGroupsForMouseoverFrame(group, globalGroups)
-            end
-        end
-    end
-
-    for _, mouseoverArea in pairs(MouseoverAreas.ActiveAreas) do
-        local group = Main.activeGroups[mouseoverArea.group]
-        mouseoverFrames[mouseoverArea] = GetGroupsForMouseoverFrame(group, globalGroups)
-    end
-end
-
-function Main.GetMouseoverFrames()
-    return mouseoverFrames
-end
-
 local function ResetStates()
     Fading.WipeFadeQueue()
     ResetAllGroupStates()
@@ -375,6 +342,7 @@ local function ResetAddon()
     Frames.CancelMissingFramesTimer()
     Frames.ResetFrames()
     MouseoverAreas.ClearAreas()
+    wipe(polledMouseoverGroups)
     ResetStates()
     wipe(Main.framesThatToggleVisibility)
 end
@@ -390,8 +358,7 @@ local function InitAddon()
     RegisterAllEvents()
     MouseoverAreas.CreateAreas()
     Frames.ToggleHelperFrames() -- must be before mouseover stuff!
-    Main.CreateMouseoverLists()
-    Main.CreateMouseoverTicker()
+    Main.SetupMouseover()
     Main.UpdateAllConditions()
     Fading.SetAllAlpha()
     ManualControl.StartListening()
@@ -400,6 +367,7 @@ end
 function Main.SuspendAddon()
     UnregisterAllEvents()
     CancelTickers()
+    wipe(polledMouseoverGroups)
     ClearQueues()
     ManualControl.StopListening()
     ManualControl.DisableAllOverrides()
@@ -512,6 +480,113 @@ local function UpdateActiveConditions(group, condition, value)
     end
 end
 
+local function HasHookedMouseover(group)
+    for frame in pairs(hookedMouseoverFrames) do
+        local mouseoverInfo = frame._ahuiMouseover
+        if mouseoverInfo and mouseoverInfo.isMouseOver then
+            for _, hookedGroup in ipairs(mouseoverInfo.groups) do
+                if hookedGroup == group then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function UpdateMouseoverGroup(group)
+    local isMouseOver = polledMouseoverGroups[group] or HasHookedMouseover(group)
+    if group.states.lastMouseover == isMouseOver then
+        return false
+    end
+
+    group.states.lastMouseover = isMouseOver
+    UpdateActiveConditions(group, "mouseover", isMouseOver)
+    return true
+end
+
+local function UpdateHookedMouseover(self, isMouseOver)
+    local mouseoverInfo = self._ahuiMouseover
+    if not mouseoverInfo then
+        return
+    end
+
+    mouseoverInfo.isMouseOver = isMouseOver
+    for _, group in ipairs(mouseoverInfo.groups) do
+        if UpdateMouseoverGroup(group) then
+            Fading.FadeGroup(group)
+        end
+    end
+end
+
+local function AttachMouseoverHooks(frame, groups)
+    if not hookedMouseoverFrames[frame] then
+        frame:HookScript("OnEnter", function(self)
+            UpdateHookedMouseover(self, true)
+        end)
+        frame:HookScript("OnLeave", function(self)
+            UpdateHookedMouseover(self, false)
+        end)
+    end
+
+    frame._ahuiMouseover = {
+        groups = groups,
+        isMouseOver = false,
+    }
+    hookedMouseoverFrames[frame] = true
+end
+
+function Main.SetupMouseover()
+    wipe(mouseoverFrames)
+    wipe(mouseoverGroups)
+    for frame in pairs(hookedMouseoverFrames) do
+        frame._ahuiMouseover = nil
+    end
+    local globalGroups = {}
+
+    for _, group in ipairs(Main.activeGroups) do
+        if group.conditions.mouseover.enabled then
+            mouseoverGroups[group] = true
+        end
+
+        -- means this group responds to mouseovers events from any group
+        if group.conditions.mouseover.trigger == 2 then
+            globalGroups[group] = true
+        end
+    end
+
+    for group in pairs(mouseoverGroups) do
+        for _, frame in pairs(group.frames) do
+            local groups = GetGroupsForMouseoverFrame(group, globalGroups)
+            local canHooks = frame.HasScript and frame:HasScript("OnEnter") and frame:HasScript("OnLeave")
+            local canPolling = (not frame:IsAnchoringRestricted())
+                                and canaccessvalue(frame:IsMouseOver())
+                                and canaccessvalue(frame:IsVisible())
+            local isMouseEnabled = (canaccessvalue(frame:IsMouseEnabled()) and frame:IsMouseEnabled())
+
+            if canHooks and ((MOUSEOVER_PREFERENCE == "hooks" and isMouseEnabled) or not canPolling) then
+                -- mouse check ensures that we don't block mouseclicks on frames that weren't blocking them before.
+                -- like ObjectiveTracker, Chat etc
+                AttachMouseoverHooks(frame, groups)
+            elseif canPolling then
+                mouseoverFrames[frame] = groups
+            end
+        end
+    end
+
+    for _, mouseoverArea in pairs(MouseoverAreas.ActiveAreas) do
+        local group = Main.activeGroups[mouseoverArea.group]
+        mouseoverFrames[mouseoverArea] = GetGroupsForMouseoverFrame(group, globalGroups)
+    end
+
+    Main.CreateMouseoverTicker()
+end
+
+function Main.GetMouseoverFrames()
+    return mouseoverFrames
+end
+
 local function UpdateConditionForAllGroups(condition, value)
     for i, group in ipairs(Main.activeGroups) do
         UpdateActiveConditions(group, condition, value)
@@ -595,40 +670,24 @@ local function ConditionInstance()
 end
 
 local function ConditionMouseover()
-    -- checking if mouse is hovering over a relevant frame.
-    local currentMouseover = false
-    local mouseoverChanged, groupsToUpdate
+    wipe(polledMouseoverGroups)
+
     for frame, groups in pairs(mouseoverFrames) do
         if frame:IsMouseOver() and frame:IsVisible() then
-            currentMouseover = true
-            groupsToUpdate = groups
-            break
+            for _, group in ipairs(groups) do
+                polledMouseoverGroups[group] = true
+            end
         end
     end
 
-    -- only returning true when there was a change to mouseover, which then prompts an update. 
-    if groupsToUpdate then
-        for _, group in ipairs(groupsToUpdate) do
-            if currentMouseover ~= group.states.lastMouseover then
-                group.states.lastMouseover = currentMouseover
-                UpdateActiveConditions(group, "mouseover", currentMouseover)
-                mouseoverChanged = true
-            end
+    local groupsToUpdate = {}
+    for group in pairs(mouseoverGroups) do
+        if UpdateMouseoverGroup(group) then
+            tinsert(groupsToUpdate, group)
         end
-        return mouseoverChanged, groupsToUpdate
-    else
-        groupsToUpdate = {}
-        for group, _ in pairs(mouseoverGroups) do
-            if group.states.lastMouseover then
-                group.states.lastMouseover = false
-                UpdateActiveConditions(group, "mouseover", false)
-                tinsert(groupsToUpdate, group)
-                mouseoverChanged = true
-            end
-        end
-        return mouseoverChanged, groupsToUpdate
     end
 
+    return #groupsToUpdate > 0, groupsToUpdate
 end
 
 local function ConditionFlying()

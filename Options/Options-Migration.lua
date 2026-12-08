@@ -236,6 +236,7 @@ local MigrationDB = {
 local DEPRECATED_SETTINGS = {
     -- deprecated in db_schema 6
     { path = { "profiles", "ANY", "groups", "ANY", "config", "timeToFade" } },
+    { path = { "profiles", "ANY", "groups", "ANY", "config", "forceAlpha" } },
 }
 
 local function RemovePath(tbl, path, depth)

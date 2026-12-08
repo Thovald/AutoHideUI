@@ -1,5 +1,5 @@
 ## Interface: 120107, 16001
-## Version: 1.2.39
+## Version: 1.2.40
 ## Title: Auto Hide UI
 ## Notes: /ahui|n/autohide|n/autohideui
 ## Author: Thovald

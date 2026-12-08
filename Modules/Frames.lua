@@ -1069,7 +1069,6 @@ local SPECIAL_FRAMES = {
     },
     ChatFrame = {
         customGetter = CHATFRAME_CUSTOMGETTER,
-        args = {forceAlpha = true},
     },
     MinimapCluster = {
         customGetter = MINIMAPCLUSTER_CUSTOMGETTER,
@@ -1519,6 +1518,7 @@ local function RestoreFrameVisibility(frame, state)
 end
 
 local function RestoreFrame(frame)
+    frame._ahuiMouseover = nil
     RestoreFrameAlpha(frame, frame._ahuiAlpha)
     RestoreFrameVisibility(frame, frame._ahuiVisibility)
 end
@@ -1646,7 +1646,6 @@ local function CheckForAddOnFrames(frameString, groupDB)
 
             if frameList then
                 local frameInfo = CreateFrameInfo(frameList, frameString, args)
-                frameInfo.args.forceAlpha = frameInfo.args.forceAlpha and groupDB.config.forceAlpha
                 return frameInfo
             end
 
@@ -1745,7 +1744,6 @@ local function GetAllCustomFrames(groupDB)
         if frameString ~= "" then
             local frameInfo = GetAllFrameObjectsFromString(frameString, groupDB)
             if frameInfo then
-                frameInfo.args.forceAlpha = groupDB.config.forceAlpha
                 frameInfo.args.isInUse = true
                 frameInfo.args.isCustom = true
                 frameList[frameString] = frameInfo
@@ -1883,11 +1881,13 @@ function Frames.UpdateAyijeResourceBars()
     local activeStringFrames = Main.activeStrings["PersonalResourceDisplayFrame"].frames
 
     for _, newFrame in ipairs(newFrames) do
+        local frameInfo = CreateFrameInfo({newFrame}, "AyijeCDM_ResourceBars")
         tinsert(groupFrames, newFrame)
         tinsert(activeStringFrames, newFrame)
+        SetupFrame(newFrame, frameInfo)
     end
 
-    Main.CreateMouseoverLists()
+    Main.SetupMouseover()
 end
 
 -- there's currently a bug that prevents the minimap to update if its alpha is anything other than 0 or 1.

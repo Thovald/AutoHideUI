@@ -5,6 +5,18 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.2.41",
+        date = "Dec 8th",
+        entries = {
+            {
+                title = "Fixes",
+                content =  {
+                    "Fixed last update breaking mouseover on EllesmereUI DamageMeter frames."
+                },
+            },
+        },
+    },
+    {
         version = "1.2.40",
         date = "Dec 8th",
         entries = {

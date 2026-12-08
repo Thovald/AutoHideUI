@@ -768,7 +768,7 @@ local ADDON_FRAME_MAPPING = {
 
             return frameList
         end,
-        args = {forceAlpha = true, includeDefaultFrames = true},
+        args = {forceAlpha = true, includeDefaultFrames = true, mouseoverPreference = "polling"},
     },
     {
         name = "EllesmereUI_PartyFrames",
@@ -1765,7 +1765,8 @@ local function CreateActiveFramesList()
                     group = info.group,
                     isInUse = info.args.isInUse,
                     isCustom = info.args.isCustom,
-                    name = frame:GetName() or ""
+                    name = frame:GetName() or "",
+                    args = info.args,
                 }
             end
         end

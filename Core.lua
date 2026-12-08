@@ -558,6 +558,7 @@ function Main.SetupMouseover()
 
     for group in pairs(mouseoverGroups) do
         for _, frame in pairs(group.frames) do
+            local preference = Main.activeFrames[frame].args.mouseoverPreference or MOUSEOVER_PREFERENCE
             local groups = GetGroupsForMouseoverFrame(group, globalGroups)
             local canHooks = frame.HasScript and frame:HasScript("OnEnter") and frame:HasScript("OnLeave")
             local canPolling = (not frame:IsAnchoringRestricted())
@@ -565,7 +566,7 @@ function Main.SetupMouseover()
                                 and canaccessvalue(frame:IsVisible())
             local isMouseEnabled = (canaccessvalue(frame:IsMouseEnabled()) and frame:IsMouseEnabled())
 
-            if canHooks and ((MOUSEOVER_PREFERENCE == "hooks" and isMouseEnabled) or not canPolling) then
+            if canHooks and ((preference == "hooks" and isMouseEnabled) or not canPolling) then
                 -- mouse check ensures that we don't block mouseclicks on frames that weren't blocking them before.
                 -- like ObjectiveTracker, Chat etc
                 AttachMouseoverHooks(frame, groups)

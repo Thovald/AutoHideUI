@@ -47,7 +47,7 @@ local mouseoverTicker
 local mouseoverFrames = {} -- {frameObject = groupTable, ...}
 local mouseoverGroups = {} -- {groupTable = true, ...}
 local hookedMouseoverFrames = {}
-local polledMouseoverGroups = {}
+local hookedMouseover
 local MOUSE_TICKER_INTERVAL = 0.125
 
 -- health-check stuff
@@ -109,6 +109,7 @@ Main.DEFAULT_STATES = {
     endAlpha = 1,
     fadeEndTime = 0, -- if GetTime() < fadeEndTime we measure and use currentAlpha as startAlpha
     lastMouseover = nil, -- combined polling/hook state; only update when it changes.
+    isPolledMouseover = false,
     fadeMode = "",
     priorityFade = false, -- if fadeMode == "OUT" and priority, we fade out without delay
     activeConditions = { -- key: name of condition -- value: false or alpha of condition
@@ -342,7 +343,7 @@ local function ResetAddon()
     Frames.CancelMissingFramesTimer()
     Frames.ResetFrames()
     MouseoverAreas.ClearAreas()
-    wipe(polledMouseoverGroups)
+    hookedMouseover = nil
     ResetStates()
     wipe(Main.framesThatToggleVisibility)
 end
@@ -367,7 +368,7 @@ end
 function Main.SuspendAddon()
     UnregisterAllEvents()
     CancelTickers()
-    wipe(polledMouseoverGroups)
+    hookedMouseover = nil
     ClearQueues()
     ManualControl.StopListening()
     ManualControl.DisableAllOverrides()
@@ -480,23 +481,7 @@ local function UpdateActiveConditions(group, condition, value)
     end
 end
 
-local function HasHookedMouseover(group)
-    for frame in pairs(hookedMouseoverFrames) do
-        local mouseoverInfo = frame._ahuiMouseover
-        if mouseoverInfo and mouseoverInfo.isMouseOver then
-            for _, hookedGroup in ipairs(mouseoverInfo.groups) do
-                if hookedGroup == group then
-                    return true
-                end
-            end
-        end
-    end
-
-    return false
-end
-
-local function UpdateMouseoverGroup(group)
-    local isMouseOver = polledMouseoverGroups[group] or HasHookedMouseover(group)
+local function UpdateMouseoverGroup(group, isMouseOver)
     if group.states.lastMouseover == isMouseOver then
         return false
     end
@@ -513,8 +498,15 @@ local function UpdateHookedMouseover(self, isMouseOver)
     end
 
     mouseoverInfo.isMouseOver = isMouseOver
+    local group = mouseoverInfo.groups[1]
+    if isMouseOver then
+        hookedMouseover = group
+    elseif hookedMouseover == group then
+        hookedMouseover = nil
+    end
+
     for _, group in ipairs(mouseoverInfo.groups) do
-        if UpdateMouseoverGroup(group) then
+        if UpdateMouseoverGroup(group, isMouseOver or group.states.isPolledMouseover) then
             Fading.FadeGroup(group)
         end
     end
@@ -540,6 +532,7 @@ end
 function Main.SetupMouseover()
     wipe(mouseoverFrames)
     wipe(mouseoverGroups)
+    hookedMouseover = nil
     for frame in pairs(hookedMouseoverFrames) do
         frame._ahuiMouseover = nil
     end
@@ -671,19 +664,22 @@ local function ConditionInstance()
 end
 
 local function ConditionMouseover()
-    wipe(polledMouseoverGroups)
-
     for frame, groups in pairs(mouseoverFrames) do
         if frame:IsMouseOver() and frame:IsVisible() then
             for _, group in ipairs(groups) do
-                polledMouseoverGroups[group] = true
+                group.states.isPolledMouseover = true
             end
         end
     end
 
     local groupsToUpdate = {}
     for group in pairs(mouseoverGroups) do
-        if UpdateMouseoverGroup(group) then
+        local isPolledMouseover = group.states.isPolledMouseover
+        group.states.isPolledMouseover = false
+        local isHookedMouseover = hookedMouseover
+            and (group == hookedMouseover or group.conditions.mouseover.trigger == 2)
+
+        if not isHookedMouseover and UpdateMouseoverGroup(group, isPolledMouseover) then
             tinsert(groupsToUpdate, group)
         end
     end

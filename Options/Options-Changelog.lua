@@ -13,13 +13,13 @@ local CHANGELOG_DATA = {
                 content =  {
                     "Further improved Mouseover performance."
                 },
-
             },
             {
                 title = "Fixes",
                 content =  {
                     "Fixed general regression of recent mouseover behavior update.|n"..
-                    "Mouseover should work correctly on all frames again."
+                    "Mouseover should work correctly on all frames again.",
+                    "Fixed frames potentially getting stuck after loading screens when the game never sent an update for certain conditions.",
                 },
             },
         },

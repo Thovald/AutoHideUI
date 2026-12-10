@@ -34,6 +34,7 @@ systemFrame:RegisterEvent("PLAYER_LOGIN")
 systemFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 systemFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 systemFrame:RegisterEvent("FIRST_FRAME_RENDERED")
+systemFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 systemFrame:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
 
 -- these are what we read and write to on runtime
@@ -346,7 +347,6 @@ local function ResetAddon()
     Frames.CancelMissingFramesTimer()
     Frames.ResetFrames()
     MouseoverAreas.ClearAreas()
-    --wipe(hookedMouseoverGroups)
     ResetStates()
     wipe(Main.framesThatToggleVisibility)
 end
@@ -371,7 +371,6 @@ end
 function Main.SuspendAddon()
     UnregisterAllEvents()
     CancelTickers()
-    --wipe(hookedMouseoverGroups)
     ClearQueues()
     ManualControl.StopListening()
     ManualControl.DisableAllOverrides()
@@ -1260,6 +1259,15 @@ local function OnQuestDetail()
     end
 end
 
+local function OnLoadingScreen()
+    isInteracting = false
+    Main.inCombat = InCombatLockdown()
+    Fading.ResetPendingFades()
+    Fading.WipeFadeQueue()
+    Main.UpdateAllConditions()
+    Fading.SetAllAlpha()
+end
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Event Handler
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -1309,6 +1317,7 @@ local SYSTEM_EVENT_HANDLER = {
     PLAYER_REGEN_ENABLED = OnCombatEnd,
     PLAYER_REGEN_DISABLED = OnCombatStart,
     FIRST_FRAME_RENDERED = OnFirstFrame,
+    PLAYER_ENTERING_WORLD = OnLoadingScreen,
     ACTIVE_PLAYER_SPECIALIZATION_CHANGED = function() RunNextFrame(OnSpecChange) end,
 }
 

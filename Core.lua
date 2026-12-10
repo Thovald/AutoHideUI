@@ -41,13 +41,16 @@ Main.activeStrings = {} -- [frameString] = { frames = {frameObject, ...}, args =
 Main.activeGroups = {} -- [1] = { frames = {frameObject, ...}, config = {}, states = {}, conditions = {combat = {}, ...}}
 Main.activeFrames = {} -- {frameObject = {isInUse = bool, isCustom = bool, group = groupTable, frameString = string}, ...}
 
--- used to only create and run mouseover stuff where it's needed
-local MOUSEOVER_PREFERENCE = "hooks" -- could be a group-setting in the future
+-- mouseover stuff
+local GetCursorPosition = GetCursorPosition
+local cursorX, cursorY = -1, -1 -- -1 to force a poll on login if mouse never moved
+local MOUSEOVER_PREFERENCE = "polling" -- "hooks" or "polling", can be overriden per frame
 local mouseoverTicker
 local mouseoverFrames = {} -- {frameObject = groupTable, ...}
 local mouseoverGroups = {} -- {groupTable = true, ...}
 local hookedMouseoverFrames = {}
-local hookedMouseover
+local hookedMouseoverGroups = {}
+local isPollingDirty = true
 local MOUSE_TICKER_INTERVAL = 0.125
 
 -- health-check stuff
@@ -343,7 +346,7 @@ local function ResetAddon()
     Frames.CancelMissingFramesTimer()
     Frames.ResetFrames()
     MouseoverAreas.ClearAreas()
-    hookedMouseover = nil
+    --wipe(hookedMouseoverGroups)
     ResetStates()
     wipe(Main.framesThatToggleVisibility)
 end
@@ -368,7 +371,7 @@ end
 function Main.SuspendAddon()
     UnregisterAllEvents()
     CancelTickers()
-    hookedMouseover = nil
+    --wipe(hookedMouseoverGroups)
     ClearQueues()
     ManualControl.StopListening()
     ManualControl.DisableAllOverrides()
@@ -481,7 +484,7 @@ local function UpdateActiveConditions(group, condition, value)
     end
 end
 
-local function UpdateMouseoverGroup(group, isMouseOver)
+local function MouseoverGroupNeedsUpdate(group, isMouseOver)
     if group.states.lastMouseover == isMouseOver then
         return false
     end
@@ -491,22 +494,45 @@ local function UpdateMouseoverGroup(group, isMouseOver)
     return true
 end
 
+local function EditHookedMouseoverGroups(group, operation)
+    if operation == "add" then
+        hookedMouseoverGroups[group] = hookedMouseoverGroups[group] or 0
+        hookedMouseoverGroups[group] = hookedMouseoverGroups[group] + 1
+    elseif operation == "remove" then
+        if not hookedMouseoverGroups[group] then
+            return
+        end
+
+        if hookedMouseoverGroups[group] == 1 then
+            hookedMouseoverGroups[group] = nil
+        else
+            hookedMouseoverGroups[group] = hookedMouseoverGroups[group] - 1
+        end
+    end
+end
+
 local function UpdateHookedMouseover(self, isMouseOver)
     local mouseoverInfo = self._ahuiMouseover
-    if not mouseoverInfo then
+    if not mouseoverInfo or mouseoverInfo.isMouseOver == isMouseOver then
         return
     end
 
     mouseoverInfo.isMouseOver = isMouseOver
-    local group = mouseoverInfo.groups[1]
+
     if isMouseOver then
-        hookedMouseover = group
-    elseif hookedMouseover == group then
-        hookedMouseover = nil
+        for _, group in ipairs(mouseoverInfo.groups) do
+            EditHookedMouseoverGroups(group, "add")
+            group.states.isPolledMouseover = false
+        end
+    else
+        for _, group in ipairs(mouseoverInfo.groups) do
+            EditHookedMouseoverGroups(group, "remove")
+        end
+        isPollingDirty = true -- if frame disappeared while cursor didnt move
     end
 
     for _, group in ipairs(mouseoverInfo.groups) do
-        if UpdateMouseoverGroup(group, isMouseOver or group.states.isPolledMouseover) then
+        if MouseoverGroupNeedsUpdate(group, isMouseOver) then
             Fading.FadeGroup(group)
         end
     end
@@ -532,10 +558,13 @@ end
 function Main.SetupMouseover()
     wipe(mouseoverFrames)
     wipe(mouseoverGroups)
-    hookedMouseover = nil
+    wipe(hookedMouseoverGroups)
+    isPollingDirty = true
+
     for frame in pairs(hookedMouseoverFrames) do
         frame._ahuiMouseover = nil
     end
+
     local globalGroups = {}
 
     for _, group in ipairs(Main.activeGroups) do
@@ -663,24 +692,45 @@ local function ConditionInstance()
 
 end
 
+local function IsHandledByHook(group)
+    return hookedMouseoverGroups[group]
+           or (next(hookedMouseoverGroups) and group.conditions.mouseover.trigger == 2) -- requires hooked groups to trigger global groups
+end
+
 local function ConditionMouseover()
+    -- this is called whenever the cursor updates and in frequent intervals
+
+    local newCursorX, newCursorY = GetCursorPosition()
+    if newCursorX == cursorX and newCursorY == cursorY and not isPollingDirty then
+        return
+    else
+        cursorX = newCursorX
+        cursorY = newCursorY
+    end
+
+    isPollingDirty = false
+
     for frame, groups in pairs(mouseoverFrames) do
-        if frame:IsMouseOver() and frame:IsVisible() then
+        if not IsHandledByHook(groups[1])
+        and not groups[1].states.isPolledMouseover -- no need to check frames belonging to a group that's already flagged
+        and frame:IsMouseOver() and frame:IsVisible() then
             for _, group in ipairs(groups) do
-                group.states.isPolledMouseover = true
+                if not IsHandledByHook(group) then
+                    group.states.isPolledMouseover = true
+                end
             end
         end
     end
 
     local groupsToUpdate = {}
     for group in pairs(mouseoverGroups) do
-        local isPolledMouseover = group.states.isPolledMouseover
-        group.states.isPolledMouseover = false
-        local isHookedMouseover = hookedMouseover
-            and (group == hookedMouseover or group.conditions.mouseover.trigger == 2)
+        if not IsHandledByHook(group) then
+            local isPolledMouseover = group.states.isPolledMouseover
+            group.states.isPolledMouseover = false
 
-        if not isHookedMouseover and UpdateMouseoverGroup(group, isPolledMouseover) then
-            tinsert(groupsToUpdate, group)
+            if MouseoverGroupNeedsUpdate(group, isPolledMouseover) then
+                tinsert(groupsToUpdate, group)
+            end
         end
     end
 
@@ -1044,9 +1094,13 @@ local function OnMouseover()
 end
 
 function Main.CreateMouseoverTicker()
-    if (not mouseoverTicker) and next(mouseoverFrames) then
-        mouseoverTicker = C_Timer.NewTicker(MOUSE_TICKER_INTERVAL, OnMouseover)
-        return
+    if next(mouseoverFrames) then
+        if not mouseoverTicker then
+            mouseoverTicker = C_Timer.NewTicker(MOUSE_TICKER_INTERVAL, OnMouseover)
+        end
+    elseif mouseoverTicker then
+        mouseoverTicker:Cancel()
+        mouseoverTicker = nil
     end
 end
 
@@ -1056,7 +1110,6 @@ local function OnInstanceChange()
         return
     end
 
-    --Main.ReInitAddon()
     ConditionInstance()
     lastInstanceCheck = currentTime
 end

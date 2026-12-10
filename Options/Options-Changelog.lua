@@ -5,6 +5,26 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.2.42",
+        date = "Dec 10th",
+        entries = {
+            {
+                title = "Misc",
+                content =  {
+                    "Further improved Mouseover performance."
+                },
+
+            },
+            {
+                title = "Fixes",
+                content =  {
+                    "Fixed general regression of recent mouseover behavior update.|n"..
+                    "Mouseover should work correctly on all frames again."
+                },
+            },
+        },
+    },
+    {
         version = "1.2.41",
         date = "Dec 8th",
         entries = {

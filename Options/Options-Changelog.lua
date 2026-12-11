@@ -5,6 +5,24 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.2.43",
+        date = "Dec 11th",
+        entries = {
+            {
+                title = "New",
+                content =  {
+                    "Added new \"Is Moving\" condition."
+                },
+            },
+            {
+                title = "Fixes",
+                content =  {
+                    "Fixed a missing entry in the german locale."
+                },
+            },
+        },
+    },
+    {
         version = "1.2.42",
         date = "Dec 10th",
         entries = {
@@ -812,7 +830,7 @@ function Changelog.ShowButton(anchorFrame)
     changelogButton.optionsFrame = anchorFrame
     changelogButton:Show()
     changelogButton:SetParent(anchorFrame)
-    changelogButton:SetPoint("TOPRIGHT", anchorFrame, "TOPRIGHT", 0, 5)
+    changelogButton:SetPoint("TOPRIGHT", anchorFrame, "TOPRIGHT", 0, 12)
 
     if not changelogFrame:IsShown() then
         changelogFrame:SetParent(changelogButton)

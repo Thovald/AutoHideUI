@@ -666,7 +666,7 @@ local CONDITION_ENTRY_BLUEPRINT = {
     },
     {
         name = "priority",
-        label = L["priority"],
+        label = L["checkbox_priority"],
         widget = "toggle",
         width = 0.2,
         setting = "priority",

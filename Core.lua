@@ -352,6 +352,11 @@ local function ResetAddon()
 end
 
 local function UpdatePlayerInfo()
+    isFlying = IsFlying()
+    isGliding = C_PlayerInfo.GetGlidingInfo()
+    lastLowHealthVis = LowHealthFrame:IsVisible()
+    lastDelve = C_DelvesUI.HasActiveDelve()
+    Main.inCombat = InCombatLockdown()
     Main.UpdateCurrentPower("player")
 end
 
@@ -1260,8 +1265,7 @@ local function OnQuestDetail()
 end
 
 local function OnLoadingScreen()
-    isInteracting = false
-    Main.inCombat = InCombatLockdown()
+    UpdatePlayerInfo()
     Fading.ResetPendingFades()
     Fading.WipeFadeQueue()
     Main.UpdateAllConditions()

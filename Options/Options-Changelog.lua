@@ -5,6 +5,18 @@ local L = LibStub("AceLocale-3.0"):GetLocale("AutoHideUI")
 
 local CHANGELOG_DATA = {
     {
+        version = "1.2.44",
+        date = "Dec 11th",
+        entries = {
+            {
+                title = "Misc",
+                content =  {
+                    "\"Is Moving\" condition now recognizes jumping and falling as well."
+                },
+            },
+        },
+    },
+    {
         version = "1.2.43",
         date = "Dec 11th",
         entries = {

@@ -470,6 +470,33 @@ ConditionsTab.CONDITION_DEFINITIONS = {
     -- END power
     -- ─────────────────────────────────────────────────────────────────────────────----
     {
+        name = "isMoving",
+        db = {
+            enabled = false,
+            alpha = 1,
+            priority = false,
+            includeTurning = true,
+        },
+        type = "default",
+        events = {
+            "PLAYER_STARTED_MOVING",
+            "PLAYER_STOPPED_MOVING",
+            "PLAYER_STARTED_TURNING",
+            "PLAYER_STOPPED_TURNING",
+        },
+        extraOptions = {
+            {
+                entryName = "checkbox_includeTurning",
+                settingName = "includeTurning",
+                widget = {
+                    --desc = L["descr_includeTurning"],
+                    type = "toggle",
+                    width = 0.8,
+                },
+            },
+        },
+    },
+    {
         name = "mounted",
         db = {
             enabled = false,

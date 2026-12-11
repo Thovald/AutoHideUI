@@ -5,7 +5,7 @@ local Main = Private.Main
 local Migration = Private.Migration
 local Config = Private.Config
 
-Main.DB_SCHEMA_VERSION = 6
+Main.DB_SCHEMA_VERSION = 7
 
 local MigrationDB = {
     -- when parent/child conditions, manualControl and mouseover areas were introduced
@@ -230,7 +230,11 @@ local MigrationDB = {
                 group.config.durationFadeOut = group.config.timeToFade
             end
         end
-    end
+    end,
+
+    [7] = function(profile, profileName)
+        Migration.AddCondition(profile, "isMoving")
+    end,
 }
 
 local DEPRECATED_SETTINGS = {

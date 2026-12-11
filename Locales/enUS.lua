@@ -101,6 +101,7 @@ L["label_focusHostile"] = "Hostile"
 L["label_casting"] = "Casting"
 L["label_resting"] = "Resting"
 L["label_health"] = "Missing Health"
+L["label_isMoving"] = "Is Moving"
 L["label_mounted"] = "Mounted"
 L["label_inVehicle"] = "In Vehicle"
 L["descr_health"] = "Due to AddOn restrictions, this relies entirely on workarounds."..
@@ -116,6 +117,7 @@ L["dropdown_druidForms"] = "Include Druid Forms"
 L["dropdownOption_druid1"] = "Land/Air/Water"
 L["dropdownOption_druid2"] = "Land/Air"
 L["dropdownOption_druid3"] = "None"
+L["checkbox_includeTurning"] = "Include Turning"
 
 L["chatCommands"] = "Chat Commands:"
 

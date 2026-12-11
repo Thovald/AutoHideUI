@@ -123,6 +123,8 @@ Main.DEFAULT_STATES = {
 }
 
 Main.inCombat = InCombatLockdown()
+local isTurning = false
+local isMoving = IsPlayerMoving()
 local isMounted = IsMounted()
 local isFlightShape = false
 local isFlying = IsFlying()
@@ -155,8 +157,8 @@ local DRUID_FORMS= {
 
 local GetTime, pairs, ipairs, C_Timer
     = GetTime, pairs, ipairs, C_Timer
-local IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle,             HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
-    = IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle, C_ActionBar.HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
+local IsPlayerMoving, IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle,             HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
+    = IsPlayerMoving, IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle, C_ActionBar.HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
 local UnitCastingInfo, UnitChannelInfo, IsResting, IsFlying, UnitExists, UnitCanAttack,            HasActiveDelve,                            IsInteractingWithNpcOfType
     = UnitCastingInfo, UnitChannelInfo, IsResting, IsFlying, UnitExists, UnitCanAttack, C_DelvesUI.HasActiveDelve, C_PlayerInteractionManager.IsInteractingWithNpcOfType
 
@@ -352,6 +354,8 @@ local function ResetAddon()
 end
 
 local function UpdatePlayerInfo()
+    isTurning = false
+    isMoving = IsPlayerMoving()
     isFlying = IsFlying()
     isGliding = C_PlayerInfo.GetGlidingInfo()
     lastLowHealthVis = LowHealthFrame:IsVisible()
@@ -865,6 +869,13 @@ local function ConditionPower(powerType, val)
     end
 end
 
+local function ConditionMoving()
+    for _, group in ipairs(Main.activeGroups) do
+        local state = isMoving or group.conditions.isMoving.includeTurning and isTurning
+        UpdateActiveConditions(group, "isMoving", state)
+    end
+end
+
 local function FadeAfterPowerTimeout()
     Fading.offsetForFadeDelay = TIME_TO_FLAG_IDLE_POWER * -1
     Fading.FadeAllGroups()
@@ -1008,6 +1019,7 @@ function Main.UpdateAllConditions()
     ConditionHealth()
     ConditionFlying()
     ConditonIsInteracting()
+    ConditionMoving()
     for powerType, state in pairs(powerState.byType) do
         if state.isActive then
             ConditionPower(powerType, true)
@@ -1272,6 +1284,13 @@ local function OnLoadingScreen()
     Fading.SetAllAlpha()
 end
 
+local function OnMoving(valMoving, valTurning)
+    isMoving = valMoving
+    isTurning = valTurning
+    ConditionMoving()
+    Fading.FadeAllGroups()
+end
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Event Handler
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -1312,7 +1331,10 @@ local EVENT_HANDLER = {
     QUEST_FINISHED = OnQuestDetail,
     QUEST_COMPLETE = OnQuestDetail,
     QUEST_DETAIL = OnQuestDetail,
-
+    PLAYER_STARTED_MOVING = function() OnMoving(true, isTurning) end,
+    PLAYER_STOPPED_MOVING = function() OnMoving(false, isTurning) end,
+    PLAYER_STARTED_TURNING = function() OnMoving(isMoving, true) end,
+    PLAYER_STOPPED_TURNING = function() OnMoving(isMoving, false) end,
 }
 
 local SYSTEM_EVENT_HANDLER = {

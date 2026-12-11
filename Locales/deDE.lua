@@ -103,6 +103,7 @@ L["label_focusHostile"] = "Feindlich"
 L["label_casting"] = "Beim Zaubern"
 L["label_resting"] = "Beim Ausruhen"
 L["label_health"] = "Fehlende Gesundheit"
+L["label_isMoving"] = "Spieler in Bewegung"
 L["label_mounted"] = "Beim Reiten"
 L["label_inVehicle"] = "In einem Fahrzeug"
 L["descr_health"] = "Aufgrund von AddOn-Beschränkungen beruht dies auf provisorischen Lösungen."..
@@ -118,6 +119,7 @@ L["dropdown_druidForms"] = "Einschl. Druidenformen"
 L["dropdownOption_druid1"] = "Land/Luft/Wasser"
 L["dropdownOption_druid2"] = "Land/Luft"
 L["dropdownOption_druid3"] = "Keine"
+L["checkbox_includeTurning"] = "Einschl. Drehung"
 
 L["chatCommands"] = "Chat Befehle:"
 

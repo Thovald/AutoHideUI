@@ -125,12 +125,16 @@ Main.DEFAULT_STATES = {
 Main.inCombat = InCombatLockdown()
 local isTurning = false
 local isMoving = IsPlayerMoving()
+local isFalling = IsFalling("player")
+local isFallingTicker
+local FALLING_TICKER_INTERVAL = 0.25
 local isMounted = IsMounted()
 local isFlightShape = false
 local isFlying = IsFlying()
 local isGliding = C_PlayerInfo.GetGlidingInfo()
 local isInteracting = false
 local isFlyingTicker
+local FLYING_TICKER_INTERVAL = 0.25
 local lastLowHealthVis = LowHealthFrame:IsVisible()
 local lastInstanceCheck = 0
 local lastDelve = C_DelvesUI.HasActiveDelve()
@@ -157,8 +161,8 @@ local DRUID_FORMS= {
 
 local GetTime, pairs, ipairs, C_Timer
     = GetTime, pairs, ipairs, C_Timer
-local IsPlayerMoving, IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle,             HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
-    = IsPlayerMoving, IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle, C_ActionBar.HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
+local IsFalling, IsPlayerMoving, IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle,             HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
+    = IsFalling, IsPlayerMoving, IsInInstance, IsMounted, GetShapeshiftFormID, UnitInVehicle, C_ActionBar.HasOverrideActionBar, CanExitVehicle, UnitInVehicleControlSeat, UnitHasVehicleUI
 local UnitCastingInfo, UnitChannelInfo, IsResting, IsFlying, UnitExists, UnitCanAttack,            HasActiveDelve,                            IsInteractingWithNpcOfType
     = UnitCastingInfo, UnitChannelInfo, IsResting, IsFlying, UnitExists, UnitCanAttack, C_DelvesUI.HasActiveDelve, C_PlayerInteractionManager.IsInteractingWithNpcOfType
 
@@ -325,18 +329,20 @@ local function ResetStates()
     Fading.ResetPendingFades()
 end
 
+function Main.CancelTicker(ticker)
+    if ticker then
+        ticker:Cancel()
+    end
+end
+
 local function CancelTickers()
     Frames.CancelMissingFramesTimer()
-
-    if mouseoverTicker then
-        mouseoverTicker:Cancel()
-        mouseoverTicker = nil
-    end
-
-    if isFlyingTicker then
-        isFlyingTicker:Cancel()
-        isFlyingTicker = nil
-    end
+    Main.CancelTicker(mouseoverTicker)
+    mouseoverTicker = nil
+    Main.CancelTicker(isFlyingTicker)
+    isFlyingTicker = nil
+    Main.CancelTicker(isFallingTicker)
+    isFallingTicker = nil
 end
 
 local function ClearQueues()
@@ -357,6 +363,7 @@ local function UpdatePlayerInfo()
     isTurning = false
     isMoving = IsPlayerMoving()
     isFlying = IsFlying()
+    isFalling = IsFalling("player")
     isGliding = C_PlayerInfo.GetGlidingInfo()
     lastLowHealthVis = LowHealthFrame:IsVisible()
     lastDelve = C_DelvesUI.HasActiveDelve()
@@ -758,7 +765,7 @@ local function StartIsFlyingTicker()
         return
     end
 
-    isFlyingTicker = C_Timer.NewTicker(0.25, function()
+    isFlyingTicker = C_Timer.NewTicker(FLYING_TICKER_INTERVAL, function()
         if isFlying ~= IsFlying() then
             isFlying = not isFlying
             ConditionFlying()
@@ -769,10 +776,8 @@ end
 
 local function HandleIsFlyingTicker()
     if not isMounted and not isFlightShape then
-        if isFlyingTicker then
-            isFlyingTicker:Cancel()
-            isFlyingTicker = nil
-        end
+        Main.CancelTicker(isFlyingTicker)
+        isFlyingTicker = nil
 
         isFlying = false
         ConditionFlying()
@@ -871,9 +876,23 @@ end
 
 local function ConditionMoving()
     for _, group in ipairs(Main.activeGroups) do
-        local state = isMoving or group.conditions.isMoving.includeTurning and isTurning
+        local state = isMoving or isFalling or group.conditions.isMoving.includeTurning and isTurning
         UpdateActiveConditions(group, "isMoving", state)
     end
+end
+
+local function StartIsFallingTicker()
+    if isFallingTicker then
+        return
+    end
+
+    isFallingTicker = C_Timer.NewTicker(FALLING_TICKER_INTERVAL, function()
+        if isFalling ~= IsFalling("player") then
+            isFalling = not isFalling
+            ConditionMoving()
+            Fading.FadeAllGroups()
+        end
+    end)
 end
 
 local function FadeAfterPowerTimeout()
@@ -905,11 +924,8 @@ local function SetPowerInactive(powerType)
         return
     end
 
-    if state.timer then
-        ---@diagnostic disable-next-line: undefined-field
-        state.timer:Cancel()
-        state.timer = nil
-    end
+    Main.CancelTicker(state.timer)
+    state.timer = nil
 
     if not state.isActive then
         return
@@ -1114,8 +1130,8 @@ function Main.CreateMouseoverTicker()
         if not mouseoverTicker then
             mouseoverTicker = C_Timer.NewTicker(MOUSE_TICKER_INTERVAL, OnMouseover)
         end
-    elseif mouseoverTicker then
-        mouseoverTicker:Cancel()
+    else
+        Main.CancelTicker(mouseoverTicker)
         mouseoverTicker = nil
     end
 end
@@ -1287,6 +1303,16 @@ end
 local function OnMoving(valMoving, valTurning)
     isMoving = valMoving
     isTurning = valTurning
+
+    if not isMoving and not isTurning then
+        isFalling = IsFalling("player")
+        StartIsFallingTicker()
+    else
+        Main.CancelTicker(isFallingTicker)
+        isFallingTicker = nil
+        isFalling = false
+    end
+
     ConditionMoving()
     Fading.FadeAllGroups()
 end
